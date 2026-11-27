@@ -18,6 +18,7 @@ export function beginRound(room, now) {
   room.flowers = Array.from({ length: Math.max(14, 64 - 4 * room.round) }, (_, id) => ({ id, ...point(35) }));
   room.phase = 'play';
   room.end = now + 20_000;
+  room.elimination = false;
   for (const player of room.players) {
     Object.assign(player, point(80), { flowers: 0, vx: 0, vy: 0, survived: null, life: room.damage });
   }
@@ -41,7 +42,10 @@ export function advance(room, now, seconds, connected) {
       for (const player of room.players) {
         player.survived = player.flowers >= 5;
         if (player.survived) player.coins++;
-        else player.life -= room.damage;
+        else {
+          player.life -= room.damage;
+          if (player.life <= 0n) room.elimination = true;
+        }
       }
       room.phase = 'salt';
       room.end = now + 2800;
@@ -64,7 +68,7 @@ export function advance(room, now, seconds, connected) {
       });
     }
   } else if (now >= room.end) {
-    if (room.players.some(player => player.coins >= 10)) room.phase = 'podium';
+    if (room.elimination || room.players.some(player => player.coins >= 10)) room.phase = 'podium';
     else beginRound(room, now);
   }
 }
