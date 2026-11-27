@@ -1,5 +1,7 @@
 const width = 1760;
 const height = 1120;
+const speed = 265;
+const edge = 24;
 export const colors = ['#d8ff67', '#ffc478', '#9acbff', '#ff9cb7'];
 export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -27,12 +29,18 @@ export function beginRound(room, now) {
 export function snapshot(room, now, connected) {
   return {
     code: room.code, host: room.players[0]?.id, phase: room.phase, round: room.round,
-    remaining: Math.max(0, room.end - now), width, height,
+    remaining: Math.max(0, room.end - now), width, height, speed, edge,
     damage: room.damage.toString(), value: room.value.toString(), flowers: room.flowers,
-    players: room.players.map(({ id, name, color, x, y, angle, flowers, coins, survived, life, ...player }) => ({
-      id, name, color, x, y, angle, coins, survived, life: life.toString(),
-      defense: (BigInt(flowers) * room.value).toString(), connected: connected(player),
-    })),
+    players: room.players.map(player => {
+      const online = connected(player);
+      const moving = room.phase === 'play' && online && now - player.inputTime <= 1200;
+      const { id, name, color, x, y, angle, flowers, coins, survived, life } = player;
+      return {
+        id, name, color, x, y, angle, coins, survived, life: life.toString(),
+        vx: moving ? player.vx : 0, vy: moving ? player.vy : 0,
+        defense: (BigInt(flowers) * room.value).toString(), connected: online,
+      };
+    }),
   };
 }
 
@@ -52,8 +60,8 @@ export function advance(room, now, seconds, connected) {
     } else {
       for (const player of room.players) {
         if (now - player.inputTime > 1200 || !connected(player)) continue;
-        player.x = Math.max(24, Math.min(width - 24, player.x + player.vx * 265 * seconds));
-        player.y = Math.max(24, Math.min(height - 24, player.y + player.vy * 265 * seconds));
+        player.x = Math.max(edge, Math.min(width - edge, player.x + player.vx * speed * seconds));
+        player.y = Math.max(edge, Math.min(height - edge, player.y + player.vy * speed * seconds));
       }
       room.flowers = room.flowers.filter(flower => {
         let closest = null;

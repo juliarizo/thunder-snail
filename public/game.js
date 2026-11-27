@@ -13,6 +13,8 @@ let reconnectTimeout;
 let pollTimeout;
 let pollInFlight = false;
 let deadline = 0;
+let receivedAt = 0;
+let lastFrame;
 let viewWidth = 0;
 let viewHeight = 0;
 let ratio = 1;
@@ -56,7 +58,8 @@ function receive(update) {
   const changed = update.phase !== state?.phase || update.round !== state?.round;
   if (update.round !== state?.round) poses.clear();
   state = update;
-  deadline = performance.now() + state.remaining;
+  receivedAt = performance.now();
+  deadline = receivedAt + state.remaining;
   if (changed && state.phase === 'play') lastInput = '';
   renderState();
 }
@@ -355,8 +358,57 @@ function ground(left, top, width, height) {
   }
 }
 
+function clamp(value, minimum, maximum) {
+  return Math.max(minimum, Math.min(maximum, value));
+}
+
+function updatePoses(time, seconds) {
+  const age = Math.max(0, time - receivedAt);
+  const elapsed = Math.min(age, 180) / 1000;
+  const canMove = state.phase === 'play' && time < deadline;
+  const { x, y } = canMove ? direction() : { x: 0, y: 0 };
+  const length = Math.hypot(x, y) || 1;
+  const localX = x / length;
+  const localY = y / length;
+  const activeIds = new Set(state.players.map(player => player.id));
+  for (const id of poses.keys()) if (!activeIds.has(id)) poses.delete(id);
+
+  for (const player of state.players) {
+    if (!poses.has(player.id)) poses.set(player.id, { x: player.x, y: player.y, angle: player.angle });
+    const pose = poses.get(player.id);
+    const local = player.id === session.id;
+    const vx = canMove ? player.vx : 0;
+    const vy = canMove ? player.vy : 0;
+    const targetX = clamp(player.x + vx * state.speed * elapsed, state.edge, state.width - state.edge);
+    const targetY = clamp(player.y + vy * state.speed * elapsed, state.edge, state.height - state.edge);
+    const predict = local && canMove && age < 500 && player.connected;
+    let angle = player.angle;
+
+    if (predict) {
+      pose.x += localX * state.speed * seconds;
+      pose.y += localY * state.speed * seconds;
+      if (x || y) angle = Math.atan2(y, x);
+    }
+
+    // While input is in flight, keep displaying the player's new direction.
+    const matchesInput = localX === vx && localY === vy;
+    const gap = Math.hypot(targetX - pose.x, targetY - pose.y);
+    if (!predict || matchesInput || gap > state.speed * .32) {
+      const weight = 1 - Math.exp(-seconds / (local ? .12 : .07));
+      pose.x += (targetX - pose.x) * weight;
+      pose.y += (targetY - pose.y) * weight;
+    }
+    pose.x = clamp(pose.x, state.edge, state.width - state.edge);
+    pose.y = clamp(pose.y, state.edge, state.height - state.edge);
+    const turn = Math.atan2(Math.sin(angle - pose.angle), Math.cos(angle - pose.angle));
+    pose.angle += turn * (1 - Math.exp(-seconds / .065));
+  }
+}
+
 function draw(time) {
   requestAnimationFrame(draw);
+  const seconds = clamp((time - (lastFrame ?? time)) / 1000, 0, .05);
+  lastFrame = time;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   const playing = state?.phase === 'play' || state?.phase === 'salt';
   if (!playing) {
@@ -373,14 +425,7 @@ function draw(time) {
     return;
   }
 
-  for (const player of state.players) {
-    if (!poses.has(player.id)) poses.set(player.id, { x: player.x, y: player.y, angle: player.angle });
-    const pose = poses.get(player.id);
-    pose.x += (player.x - pose.x) * .29;
-    pose.y += (player.y - pose.y) * .29;
-    const turn = player.angle - pose.angle;
-    pose.angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * .24;
-  }
+  updatePoses(time, seconds);
   const me = poses.get(session.id);
   const left = Math.max(0, Math.min(state.width - viewWidth, me.x - viewWidth / 2));
   const top = Math.max(0, Math.min(state.height - viewHeight, me.y - viewHeight / 2));
