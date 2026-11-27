@@ -3,12 +3,15 @@ const canvas = $('field');
 const ctx = canvas.getContext('2d');
 const keys = new Set();
 const movement = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright']);
+const polling = document.querySelector('meta[name="game-transport"]')?.content === 'poll';
 const poses = new Map();
 let session = JSON.parse(sessionStorage.getItem('thunder-snail') || 'null');
 let source;
 let state;
 let noticeTimeout;
 let reconnectTimeout;
+let pollTimeout;
+let pollInFlight = false;
 let deadline = 0;
 let viewWidth = 0;
 let viewHeight = 0;
@@ -27,15 +30,17 @@ function notice(message) {
 async function api(action, payload = {}) {
   const response = await fetch(`/api/${action}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: session?.token, ...payload }),
+    body: JSON.stringify({ token: session?.token, code: session?.code, ...payload }),
+    signal: polling ? AbortSignal.timeout(6000) : undefined,
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error);
+  if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status });
   return result;
 }
 
 function home() {
   clearTimeout(reconnectTimeout);
+  clearTimeout(pollTimeout);
   source?.close();
   source = undefined;
   session = undefined;
@@ -46,19 +51,49 @@ function home() {
   show('home');
 }
 
+function receive(update) {
+  clearTimeout(reconnectTimeout);
+  const changed = update.phase !== state?.phase || update.round !== state?.round;
+  if (update.round !== state?.round) poses.clear();
+  state = update;
+  deadline = performance.now() + state.remaining;
+  if (changed && state.phase === 'play') lastInput = '';
+  renderState();
+}
+
+async function poll() {
+  if (!session || pollInFlight) return;
+  const current = session;
+  pollInFlight = true;
+  let delay;
+  try {
+    const update = await api('sync', direction());
+    if (session === current) receive(update);
+  } catch (error) {
+    if (session === current && error.status === 404) {
+      home();
+      notice(error.message);
+    } else if (session === current) {
+      notice('S’està recuperant la connexió…');
+      delay = 700;
+    }
+  } finally {
+    pollInFlight = false;
+    if (session) {
+      const playing = state?.phase === 'play' || state?.phase === 'salt';
+      pollTimeout = setTimeout(poll, delay ?? (playing ? 135 : 800));
+    }
+  }
+}
+
 function connect() {
   sessionStorage.setItem('thunder-snail', JSON.stringify(session));
+  if (polling) {
+    poll();
+    return;
+  }
   source = new EventSource(`/events?token=${encodeURIComponent(session.token)}`);
-  source.onmessage = event => {
-    clearTimeout(reconnectTimeout);
-    const update = JSON.parse(event.data);
-    const changed = update.phase !== state?.phase || update.round !== state?.round;
-    if (update.round !== state?.round) poses.clear();
-    state = update;
-    deadline = performance.now() + state.remaining;
-    if (changed && state.phase === 'play') lastInput = '';
-    renderState();
-  };
+  source.onmessage = event => receive(JSON.parse(event.data));
   source.onerror = () => {
     if (source.readyState === EventSource.CLOSED) {
       home();
@@ -184,11 +219,23 @@ function renderState() {
   people('scores', ranked, player => `${player.coins} 🪙`);
 }
 
-function input(force = false) {
-  if (!session || state?.phase !== 'play') return;
+function direction() {
   const pressed = (...bindings) => Number(bindings.some(key => keys.has(key)));
   const x = pressed('d', 'arrowright') - pressed('a', 'arrowleft');
   const y = pressed('s', 'arrowdown') - pressed('w', 'arrowup');
+  return { x, y };
+}
+
+function input(force = false) {
+  if (!session || state?.phase !== 'play') return;
+  if (polling) {
+    if (!force && !pollInFlight) {
+      clearTimeout(pollTimeout);
+      poll();
+    }
+    return;
+  }
+  const { x, y } = direction();
   const signature = `${x},${y}`;
   if (inputActive) {
     pendingInput ||= signature !== lastInput;
