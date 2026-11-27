@@ -1,0 +1,380 @@
+const $ = id => document.getElementById(id);
+const canvas = $('field');
+const ctx = canvas.getContext('2d');
+const keys = new Set();
+const movement = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright']);
+const poses = new Map();
+let session = JSON.parse(sessionStorage.getItem('thunder-snail') || 'null');
+let source;
+let state;
+let noticeTimeout;
+let reconnectTimeout;
+let deadline = 0;
+let viewWidth = 0;
+let viewHeight = 0;
+let ratio = 1;
+let pendingInput = false;
+let inputActive = false;
+let lastInput = '';
+
+function notice(message) {
+  clearTimeout(noticeTimeout);
+  $('notice').textContent = message;
+  $('notice').hidden = false;
+  noticeTimeout = setTimeout(() => { $('notice').hidden = true; }, 3300);
+}
+
+async function api(action, payload = {}) {
+  const response = await fetch(`/api/${action}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token: session?.token, ...payload }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
+function home() {
+  clearTimeout(reconnectTimeout);
+  source?.close();
+  source = undefined;
+  session = undefined;
+  state = undefined;
+  keys.clear();
+  poses.clear();
+  sessionStorage.removeItem('thunder-snail');
+  show('home');
+}
+
+function connect() {
+  sessionStorage.setItem('thunder-snail', JSON.stringify(session));
+  source = new EventSource(`/events?token=${encodeURIComponent(session.token)}`);
+  source.onmessage = event => {
+    clearTimeout(reconnectTimeout);
+    const update = JSON.parse(event.data);
+    const changed = update.phase !== state?.phase || update.round !== state?.round;
+    if (update.round !== state?.round) poses.clear();
+    state = update;
+    deadline = performance.now() + state.remaining;
+    if (changed && state.phase === 'play') lastInput = '';
+    renderState();
+  };
+  source.onerror = () => {
+    if (source.readyState === EventSource.CLOSED) {
+      home();
+      notice('La sala ja no està disponible.');
+    } else {
+      notice('S’ha perdut la connexió. S’està reconnectant…');
+      clearTimeout(reconnectTimeout);
+      reconnectTimeout = setTimeout(() => {
+        home();
+        notice('No s’ha pogut recuperar la connexió.');
+      }, 16_000);
+    }
+  };
+}
+
+$('show-join').onclick = () => {
+  $('join-fields').hidden = !$('join-fields').hidden;
+  $('show-join').setAttribute('aria-expanded', String(!$('join-fields').hidden));
+  if (!$('join-fields').hidden) $('code-input').focus();
+};
+$('code-input').addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    $('entry').requestSubmit($('join-fields').querySelector('button'));
+  }
+});
+$('entry').onsubmit = async event => {
+  event.preventDefault();
+  const action = event.submitter?.value || 'create';
+  const name = $('name').value.trim();
+  const code = $('code-input').value.trim().toUpperCase();
+  if (action === 'join' && code.length !== 6) return notice('Introdueix el codi de sis caràcters.');
+  const buttons = [...$('entry').querySelectorAll('button')];
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    session = await api(action, { name, code });
+    connect();
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+  }
+};
+
+$('copy').onclick = async () => {
+  try {
+    if (!navigator.clipboard) throw new Error();
+    await navigator.clipboard.writeText(state.code);
+    notice('Codi copiat.');
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents($('room-code'));
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    if (document.execCommand('copy')) notice('Codi copiat.');
+    else notice('Codi seleccionat. Prem Ctrl+C per copiar-lo.');
+  }
+};
+$('start').onclick = () => api('start').catch(error => notice(error.message));
+$('back').onclick = () => api('return').catch(error => notice(error.message));
+$('leave').onclick = async () => {
+  try { await api('leave'); }
+  catch (error) { notice(error.message); }
+  home();
+};
+
+function show(screen) {
+  for (const name of ['home', 'lobby', 'podium']) $(name).hidden = name !== screen;
+  const playing = screen === 'play' || screen === 'salt';
+  document.body.classList.toggle('playing', playing);
+  $('hud').hidden = !playing;
+  $('touch').hidden = screen !== 'play';
+  $('storm').hidden = screen !== 'salt';
+}
+
+function people(id, players, getDetail) {
+  const list = $(id);
+  const signature = JSON.stringify(players.map(player => [player.id, player.name, player.color, getDetail(player)]));
+  if (list.dataset.signature === signature) return;
+  list.dataset.signature = signature;
+  list.replaceChildren(...players.map(player => {
+    const row = document.createElement('li');
+    const dot = document.createElement('i');
+    dot.style.background = player.color;
+    const name = document.createElement('span');
+    name.className = 'player-name';
+    name.textContent = player.name + (player.id === session.id ? ' (tu)' : '');
+    const detail = document.createElement('span');
+    detail.className = 'detail';
+    detail.textContent = getDetail(player);
+    row.append(dot, name, detail);
+    return row;
+  }));
+}
+
+function renderState() {
+  const me = state.players.find(player => player.id === session?.id);
+  if (!me) return home();
+  show(state.phase);
+  if (state.phase === 'lobby') {
+    const count = state.players.filter(player => player.connected).length;
+    const host = state.host === me.id;
+    $('room-code').textContent = state.code;
+    $('count').textContent = `${count}/4`;
+    $('start').disabled = !host || count < 2;
+    $('waiting').textContent = count < 2 ? 'Calen almenys dos jugadors.' : host ? 'Ja podeu començar.' : 'L’amfitrió iniciarà la partida.';
+    people('members', state.players, player => !player.connected ? 'Reconnectant…' : player.id === state.host ? 'Amfitrió' : 'Connectat');
+    return;
+  }
+  const ranked = [...state.players].sort((a, b) => b.coins - a.coins);
+  if (state.phase === 'podium') {
+    const winners = ranked.filter(player => player.coins === ranked[0].coins);
+    $('winner').textContent = winners.length === 1 ? `${winners[0].name} ha guanyat!` : `Empat entre ${winners.map(player => player.name).join(', ')}.`;
+    people('ranking', ranked, player => `${ranked.findIndex(other => other.coins === player.coins) + 1}. · ${player.coins} 🪙`);
+    return;
+  }
+  $('round').textContent = `Ronda ${state.round}`;
+  $('defense').textContent = `${me.defense} / ${state.damage}`;
+  $('life').textContent = me.life;
+  $('coins').textContent = `${me.coins} / 10`;
+  if (state.phase === 'salt') $('storm-result').textContent = me.survived ? 'Closca protegida · +1 moneda' : `−${state.damage} de vida · 0 monedes`;
+  people('scores', ranked, player => `${player.coins} 🪙`);
+}
+
+function input(force = false) {
+  if (!session || state?.phase !== 'play') return;
+  const pressed = (...bindings) => Number(bindings.some(key => keys.has(key)));
+  const x = pressed('d', 'arrowright') - pressed('a', 'arrowleft');
+  const y = pressed('s', 'arrowdown') - pressed('w', 'arrowup');
+  const signature = `${x},${y}`;
+  if (inputActive) {
+    pendingInput ||= signature !== lastInput;
+    return;
+  }
+  if (signature === lastInput && !(force && (x || y))) return;
+  inputActive = true;
+  lastInput = signature;
+  api('input', { x, y }).catch(() => { lastInput = ''; }).finally(() => {
+    inputActive = false;
+    if (pendingInput) {
+      pendingInput = false;
+      input();
+    }
+  });
+}
+
+function keyboard(event, held) {
+  const key = event.key.toLowerCase();
+  if (!movement.has(key) || !document.body.classList.contains('playing')) return;
+  event.preventDefault();
+  if (held) keys.add(key);
+  else keys.delete(key);
+  input();
+}
+window.addEventListener('keydown', event => keyboard(event, true));
+window.addEventListener('keyup', event => keyboard(event, false));
+window.addEventListener('blur', () => { keys.clear(); input(); });
+setInterval(() => input(true), 200);
+for (const button of $('touch').querySelectorAll('button')) {
+  button.onpointerdown = event => {
+    button.setPointerCapture(event.pointerId);
+    keys.add(button.dataset.key);
+    input();
+  };
+  button.onlostpointercapture = () => {
+    keys.delete(button.dataset.key);
+    input();
+  };
+}
+
+function resize() {
+  viewWidth = window.innerWidth;
+  viewHeight = window.innerHeight;
+  ratio = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = viewWidth * ratio;
+  canvas.height = viewHeight * ratio;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function ellipse(x, y, rx, ry, color, rotation = 0) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, rotation, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+}
+
+function flower(x, y, id) {
+  const color = ['#ffba94', '#ec91b5', '#b1a0ff', '#f9dc88'][id % 4];
+  ellipse(x, y + 5, 12, 7, '#09190ea0');
+  ellipse(x - 5, y + 4, 7, 3, '#568a5a', .6);
+  ellipse(x + 5, y + 4, 7, 3, '#74a46a', -.6);
+  for (let petal = 0; petal < 5; petal++) {
+    const angle = petal * Math.PI * 2 / 5 + id;
+    ellipse(x + Math.cos(angle) * 6, y + Math.sin(angle) * 6, 4.9, 4.2, color, angle);
+  }
+  ellipse(x, y, 3.4, 3.4, '#fff3be');
+}
+
+function snail(x, y, angle, color, protectedShell) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ellipse(-3, 3, 26, 17, '#07140cbd');
+  if (protectedShell) ellipse(0, 0, 32, 29, '#d8ff6745');
+  ellipse(1, 0, 26, 11, '#92ac76');
+  ellipse(19, 0, 12, 13, '#b7d094');
+  for (const side of [-1, 1]) {
+    ctx.strokeStyle = '#b7d094';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(23, side * 7);
+    ctx.lineTo(31, side * 13);
+    ctx.stroke();
+    ellipse(31, side * 13, 4, 4, '#f5f9db');
+    ellipse(32, side * 13, 2, 2, '#17241a');
+  }
+  ellipse(-7, 0, 20, 18, color);
+  ctx.beginPath();
+  for (let i = 0; i <= 48; i++) {
+    const radius = 14 * (1 - i / 52);
+    const turn = i * .21;
+    ctx.lineTo(-7 + Math.cos(turn) * radius, Math.sin(turn) * radius);
+  }
+  ctx.strokeStyle = '#2634219c';
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  ctx.restore();
+}
+
+function ground(left, top, width, height) {
+  ctx.fillStyle = '#15251a';
+  ctx.fillRect(left, top, width, height);
+  for (let y = Math.floor(top / 64); y * 64 < top + height; y++) {
+    for (let x = Math.floor(left / 64); x * 64 < left + width; x++) {
+      const seed = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+      const px = x * 64 + seed % 50;
+      const py = y * 64 + (seed >>> 8) % 50;
+      ellipse(px, py, 27, 17, seed % 2 ? '#1c3020' : '#182b1e', seed % 6);
+      for (let leaf = -1; leaf <= 1; leaf++) {
+        ellipse(px + leaf * 5, py - Math.abs(leaf), 2.6, 5, '#29442d', leaf * .55);
+      }
+      if (seed % 7 === 0) ellipse(px + 12, py - 11, 3, 2, '#627554');
+    }
+  }
+}
+
+function draw(time) {
+  requestAnimationFrame(draw);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const playing = state?.phase === 'play' || state?.phase === 'salt';
+  if (!playing) {
+    ground(0, 0, viewWidth, viewHeight);
+    for (let i = 0; i < 22; i++) flower((i * 137 + 53) % viewWidth, (i * 89 + 81) % viewHeight, i);
+    const size = Math.min(viewWidth, viewHeight);
+    for (const [x, y, angle, color] of [[.17, .35, .5, '#d8ff67'], [.84, .64, -2.6, '#ffc478']]) {
+      ctx.save();
+      ctx.translate(viewWidth * x, viewHeight * y + Math.sin(time / 850 + x * 6) * 6);
+      ctx.scale(size / 300, size / 300);
+      snail(0, 0, angle, color, false);
+      ctx.restore();
+    }
+    return;
+  }
+
+  for (const player of state.players) {
+    if (!poses.has(player.id)) poses.set(player.id, { x: player.x, y: player.y, angle: player.angle });
+    const pose = poses.get(player.id);
+    pose.x += (player.x - pose.x) * .29;
+    pose.y += (player.y - pose.y) * .29;
+    const turn = player.angle - pose.angle;
+    pose.angle += Math.atan2(Math.sin(turn), Math.cos(turn)) * .24;
+  }
+  const me = poses.get(session.id);
+  const left = Math.max(0, Math.min(state.width - viewWidth, me.x - viewWidth / 2));
+  const top = Math.max(0, Math.min(state.height - viewHeight, me.y - viewHeight / 2));
+  ctx.fillStyle = '#0e1811';
+  ctx.fillRect(0, 0, viewWidth, viewHeight);
+  ctx.save();
+  ctx.translate(-left, -top);
+  ctx.beginPath();
+  ctx.rect(0, 0, state.width, state.height);
+  ctx.clip();
+  ground(left, top, viewWidth, viewHeight);
+  ctx.strokeStyle = '#5d7c4e';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(0, 0, state.width, state.height);
+  for (const item of state.flowers) flower(item.x, item.y, item.id);
+  for (const player of state.players) {
+    const { x, y, angle } = poses.get(player.id);
+    ctx.globalAlpha = player.survived === false || !player.connected ? .45 : 1;
+    snail(x, y, angle, player.color, BigInt(player.defense) >= BigInt(state.damage));
+    ctx.font = '700 14px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f4f8eb';
+    ctx.fillText(player.name, x, y - 33);
+  }
+  ctx.restore();
+  if (state.phase === 'salt') {
+    ctx.fillStyle = '#91acdb30';
+    ctx.fillRect(0, 0, viewWidth, viewHeight);
+    ctx.strokeStyle = '#d8e6ff97';
+    ctx.beginPath();
+    for (let i = 0; i < 130; i++) {
+      const x = (i * 187 + time * .24) % viewWidth;
+      const y = (i * 117 + time * .83) % viewHeight;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 5, y - 16);
+    }
+    ctx.stroke();
+  }
+  const seconds = Math.ceil(Math.max(0, deadline - time) / 1000);
+  $('timer').textContent = state.phase === 'salt' ? 'Sal!' : `${seconds} s`;
+}
+
+requestAnimationFrame(draw);
+if (session) connect();

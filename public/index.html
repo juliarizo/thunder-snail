@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101712">
+  <title>Thunder Snail</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/game.js"></script>
+</head>
+<body>
+  <canvas id="field" aria-hidden="true"></canvas>
+  <div class="shade" aria-hidden="true"></div>
+  <header class="topbar">
+    <div class="brand"><span class="bolt" aria-hidden="true">ϟ</span> THUNDER<span class="brand-accent">SNAIL</span></div>
+    <span class="multiplayer"><i></i> Multijugador · 2–4</span>
+  </header>
+
+  <main>
+    <section id="home" class="panel">
+      <span class="mark" aria-hidden="true">ϟ</span>
+      <h1>THUNDER<br><em>SNAIL</em></h1>
+      <p>Recull flors, protegeix la closca i sobreviu a la pluja de sal.</p>
+      <form id="entry">
+        <label for="name">Nom del cargol</label>
+        <input id="name" name="name" maxlength="18" placeholder="El teu nom" autocomplete="nickname" required>
+        <button class="primary" value="create">Crear partida</button>
+        <button class="secondary" id="show-join" type="button" aria-expanded="false" aria-controls="join-fields">Introduir codi</button>
+        <div id="join-fields" hidden>
+          <label for="code-input">Codi de la sala</label>
+          <div class="inline"><input id="code-input" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" aria-label="Codi de la sala"><button class="secondary" value="join">Entrar</button></div>
+        </div>
+      </form>
+    </section>
+
+    <section id="lobby" class="panel" hidden>
+      <h2>Sala d’espera</h2>
+      <p>Comparteix el codi per convidar els teus amics.</p>
+      <div class="room-code"><strong id="room-code"></strong><button id="copy" class="secondary">Copiar</button></div>
+      <h3>Jugadors <span id="count"></span></h3>
+      <ul id="members" class="people"></ul>
+      <button id="start" class="primary" disabled>Començar partida</button>
+      <p id="waiting" class="hint"></p>
+      <button id="leave" class="text-button">Sortir de la sala</button>
+    </section>
+
+    <section id="podium" class="panel" hidden>
+      <span class="mark" aria-hidden="true">ϟ</span>
+      <h2>Podi</h2>
+      <p id="winner"></p>
+      <ol id="ranking" class="people"></ol>
+      <button id="back" class="primary">Tornar a la sala</button>
+    </section>
+  </main>
+
+  <section id="hud" aria-label="Estat de la partida" hidden>
+    <div class="hud-card"><span id="round"></span><strong id="timer"></strong></div>
+    <div class="hud-card"><span>Defensa / dany</span><strong id="defense"></strong></div>
+    <div class="hud-card"><span>Vida</span><strong id="life"></strong></div>
+    <div class="hud-card"><span>Monedes</span><strong id="coins"></strong></div>
+    <ul id="scores" class="people" aria-label="Classificació"></ul>
+  </section>
+  <div id="storm" role="status" hidden><strong>Pluja de sal!</strong><span id="storm-result"></span></div>
+  <div id="touch" aria-label="Controls de moviment" hidden>
+    <button data-key="arrowup" aria-label="Amunt">↑</button>
+    <button data-key="arrowleft" aria-label="Esquerra">←</button>
+    <button data-key="arrowdown" aria-label="Avall">↓</button>
+    <button data-key="arrowright" aria-label="Dreta">→</button>
+  </div>
+  <p id="notice" role="status" hidden></p>
+  <footer><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <span class="or">o</span> <kbd>↑</kbd> <kbd>←</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span>10 monedes per guanyar</span></footer>
+</body>
+</html>
