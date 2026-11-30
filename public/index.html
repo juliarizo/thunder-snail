@@ -21,15 +21,16 @@
       <span class="mark" aria-hidden="true">ϟ</span>
       <h1>THUNDER<br><em>SNAIL</em></h1>
       <p>Recull flors, protegeix la closca i sobreviu a la pluja de sal.</p>
-      <form id="entry">
+      <form id="entry" method="post">
         <label for="name">Nom del cargol</label>
         <input id="name" name="name" maxlength="18" placeholder="El teu nom" autocomplete="nickname" required>
         <button class="primary" value="create">Crear partida</button>
-        <button class="secondary" id="show-join" type="button" aria-expanded="false" aria-controls="join-fields">Introduir codi</button>
-        <div id="join-fields" hidden>
+        <details id="join-fields">
+          <summary class="secondary">Introduir codi</summary>
           <label for="code-input">Codi de la sala</label>
-          <div class="inline"><input id="code-input" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" aria-label="Codi de la sala"><button class="secondary" value="join">Entrar</button></div>
-        </div>
+          <div class="inline"><input id="code-input" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="entry-error"><button class="secondary" id="join" value="join">Entrar</button></div>
+        </details>
+        <div id="entry-error" role="alert" hidden></div>
       </form>
     </section>
 

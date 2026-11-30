@@ -5,7 +5,13 @@ const keys = new Set();
 const movement = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright']);
 const polling = document.querySelector('meta[name="game-transport"]')?.content === 'poll';
 const poses = new Map();
-let session = JSON.parse(sessionStorage.getItem('thunder-snail') || 'null');
+let session;
+try {
+  const saved = JSON.parse(sessionStorage.getItem('thunder-snail') || 'null');
+  if (saved?.token && saved.id && (!polling || saved.code)) session = saved;
+} catch {
+  // The form also works when the browser restricts session storage.
+}
 let source;
 let state;
 let noticeTimeout;
@@ -35,8 +41,10 @@ async function api(action, payload = {}) {
     body: JSON.stringify({ token: session?.token, code: session?.code, ...payload }),
     signal: polling ? AbortSignal.timeout(6000) : undefined,
   });
-  const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(result.error), { status: response.status });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) {
+    throw Object.assign(new Error(result?.error || 'No s’ha pogut connectar amb el joc. Torna-ho a provar.'), { status: response.status });
+  }
   return result;
 }
 
@@ -49,7 +57,7 @@ function home() {
   state = undefined;
   keys.clear();
   poses.clear();
-  sessionStorage.removeItem('thunder-snail');
+  saveSession();
   show('home');
 }
 
@@ -89,8 +97,17 @@ async function poll() {
   }
 }
 
+function saveSession() {
+  try {
+    if (session) sessionStorage.setItem('thunder-snail', JSON.stringify(session));
+    else sessionStorage.removeItem('thunder-snail');
+  } catch {
+    // Keep using the in-memory session if storage is unavailable.
+  }
+}
+
 function connect() {
-  sessionStorage.setItem('thunder-snail', JSON.stringify(session));
+  saveSession();
   if (polling) {
     poll();
     return;
@@ -112,30 +129,36 @@ function connect() {
   };
 }
 
-$('show-join').onclick = () => {
-  $('join-fields').hidden = !$('join-fields').hidden;
-  $('show-join').setAttribute('aria-expanded', String(!$('join-fields').hidden));
-  if (!$('join-fields').hidden) $('code-input').focus();
-};
+function entryError(message = '') {
+  $('entry-error').textContent = message;
+  $('entry-error').hidden = !message;
+}
+
+$('entry').addEventListener('input', () => entryError());
 $('code-input').addEventListener('keydown', event => {
-  if (event.key === 'Enter') {
+  if (event.key === 'Enter' && !event.isComposing) {
     event.preventDefault();
-    $('entry').requestSubmit($('join-fields').querySelector('button'));
+    if (!$('join').disabled) $('entry').requestSubmit($('join'));
   }
 });
 $('entry').onsubmit = async event => {
   event.preventDefault();
   const action = event.submitter?.value || 'create';
   const name = $('name').value.trim();
-  const code = $('code-input').value.trim().toUpperCase();
-  if (action === 'join' && code.length !== 6) return notice('Introdueix el codi de sis caràcters.');
+  const code = $('code-input').value.replace(/\s/g, '').toUpperCase();
+  if (action === 'join' && !/^[A-HJ-NP-Z2-9]{6}$/.test(code)) {
+    entryError('Comprova el codi de sis caràcters de la sala.');
+    $('code-input').focus();
+    return;
+  }
+  entryError();
   const buttons = [...$('entry').querySelectorAll('button')];
   buttons.forEach(button => { button.disabled = true; });
   try {
     session = await api(action, { name, code });
     connect();
   } catch (error) {
-    notice(error.message);
+    entryError(error.message);
   } finally {
     buttons.forEach(button => { button.disabled = false; });
   }
@@ -464,8 +487,8 @@ function draw(time) {
     }
     ctx.stroke();
   }
-  const seconds = Math.ceil(Math.max(0, deadline - time) / 1000);
-  $('timer').textContent = state.phase === 'salt' ? 'Sal!' : `${seconds} s`;
+  const remainingSeconds = Math.ceil(Math.max(0, deadline - time) / 1000);
+  $('timer').textContent = state.phase === 'salt' ? 'Sal!' : `${remainingSeconds} s`;
 }
 
 requestAnimationFrame(draw);
