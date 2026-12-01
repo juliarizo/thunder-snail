@@ -1,4 +1,4 @@
-import { advance, alphabet, beginRound, colors, randomIndex, setShellColor, snapshot } from './rules.js';
+import { advance, alphabet, beginRound, colors, randomIndex, setShellColor, snapshot, turnPlayer } from './rules.js';
 
 const expiry = 60 * 60 * 1000;
 const codePattern = /^[A-HJ-NP-Z2-9]{6}$/;
@@ -29,7 +29,7 @@ function addPlayer(room, name, now) {
     id: crypto.randomUUID(), token: crypto.randomUUID(), name, lastSeen: now,
     color: colors.find(color => !room.players.some(member => member.color === color)),
     x: 0, y: 0, angle: 0, vx: 0, vy: 0, coins: 0, flowers: 0, life: 5n,
-    inputTime: 0, survived: null,
+    survived: null,
   };
   room.players.push(player);
   return { code: room.code, token: player.token, id: player.id };
@@ -77,18 +77,7 @@ function applyAction(action, room, data, name, now) {
         player.lastSeen = now;
         changed = true;
       }
-      if (room.phase === 'play') {
-        const x = [-1, 0, 1].includes(data.x) ? data.x : 0;
-        const y = [-1, 0, 1].includes(data.y) ? data.y : 0;
-        const length = Math.hypot(x, y) || 1;
-        if (player.vx !== x / length || player.vy !== y / length || ((x || y) && now - player.inputTime >= 600)) {
-          player.vx = x / length;
-          player.vy = y / length;
-          if (x || y) player.angle = Math.atan2(y, x);
-          player.inputTime = now;
-          changed = true;
-        }
-      }
+      if (room.phase === 'play' && data.round === room.round && turnPlayer(player, data.x, data.y)) changed = true;
       return { changed, response: json(snapshot(room, now, connected)) };
     }
     case 'color':

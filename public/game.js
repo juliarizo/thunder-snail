@@ -2,8 +2,15 @@ const $ = id => document.getElementById(id);
 const canvas = $('field');
 const ctx = canvas.getContext('2d');
 const terrain = document.createElement('canvas');
-const keys = new Set();
-const movement = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright']);
+const up = { x: 0, y: -1 };
+const left = { x: -1, y: 0 };
+const down = { x: 0, y: 1 };
+const right = { x: 1, y: 0 };
+const movement = new Map([
+  ['w', up], ['arrowup', up], ['a', left], ['arrowleft', left],
+  ['s', down], ['arrowdown', down], ['d', right], ['arrowright', right],
+]);
+let heading = right;
 const polling = document.querySelector('meta[name="game-transport"]')?.content === 'poll';
 const poses = new Map();
 const motionFrames = [];
@@ -61,7 +68,7 @@ function home() {
   source = undefined;
   session = undefined;
   state = undefined;
-  keys.clear();
+  heading = right;
   poses.clear();
   motionFrames.length = 0;
   saveSession();
@@ -73,6 +80,9 @@ function receive(update) {
   const changed = update.phase !== state?.phase || update.round !== state?.round;
   const previous = state?.players.find(player => player.id === session?.id);
   const current = update.players.find(player => player.id === session?.id);
+  if (changed && update.phase === 'play') {
+    heading = current && (current.vx || current.vy) ? { x: current.vx, y: current.vy } : right;
+  }
   if (update.round !== state?.round) poses.clear();
   if (changed) {
     motionFrames.length = 0;
@@ -103,7 +113,7 @@ async function poll() {
   pollInFlight = true;
   let delay;
   try {
-    const update = await api('sync', sentInput);
+    const update = await api('sync', { ...sentInput, round: state?.round });
     if (session === current) {
       networkLead += (Math.min((performance.now() - sentAt) / 2, 100) - networkLead) * .2;
       receive(update);
@@ -309,10 +319,7 @@ function renderState() {
 }
 
 function direction() {
-  const pressed = (...bindings) => Number(bindings.some(key => keys.has(key)));
-  const x = pressed('d', 'arrowright') - pressed('a', 'arrowleft');
-  const y = pressed('s', 'arrowdown') - pressed('w', 'arrowup');
-  return { x, y };
+  return heading;
 }
 
 function input(force = false) {
@@ -325,15 +332,16 @@ function input(force = false) {
     return;
   }
   const { x, y } = direction();
-  const signature = `${x},${y}`;
+  const round = state.round;
+  const signature = `${round}:${x},${y}`;
   if (inputActive) {
     pendingInput ||= signature !== lastInput;
     return;
   }
-  if (signature === lastInput && !(force && (x || y))) return;
+  if (signature === lastInput) return;
   inputActive = true;
   lastInput = signature;
-  api('input', { x, y }).catch(() => { lastInput = ''; }).finally(() => {
+  api('input', { x, y, round }).catch(() => { lastInput = ''; }).finally(() => {
     inputActive = false;
     if (pendingInput) {
       pendingInput = false;
@@ -342,26 +350,19 @@ function input(force = false) {
   });
 }
 
-function keyboard(event, held) {
+window.addEventListener('keydown', event => {
   const key = event.key.toLowerCase();
-  if (!movement.has(key) || !document.body.classList.contains('playing')) return;
+  if (!movement.has(key) || state?.phase !== 'play') return;
   event.preventDefault();
-  if (held) keys.add(key);
-  else keys.delete(key);
+  if (event.repeat) return;
+  heading = movement.get(key);
   input();
-}
-window.addEventListener('keydown', event => keyboard(event, true));
-window.addEventListener('keyup', event => keyboard(event, false));
-window.addEventListener('blur', () => { keys.clear(); input(); });
+});
 setInterval(() => input(true), 200);
 for (const button of $('touch').querySelectorAll('button')) {
-  button.onpointerdown = event => {
-    button.setPointerCapture(event.pointerId);
-    keys.add(button.dataset.key);
-    input();
-  };
-  button.onlostpointercapture = () => {
-    keys.delete(button.dataset.key);
+  button.onclick = () => {
+    if (state?.phase !== 'play') return;
+    heading = movement.get(button.dataset.key);
     input();
   };
 }

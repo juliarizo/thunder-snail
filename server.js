@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { advance, alphabet, beginRound, colors, setShellColor, snapshot } from './rules.js';
+import { advance, alphabet, beginRound, colors, setShellColor, snapshot, turnPlayer } from './rules.js';
 import { performance } from 'node:perf_hooks';
 
 const rooms = new Map();
@@ -111,7 +111,7 @@ const server = createServer(async (request, response) => {
         id: randomUUID(), token: randomUUID(), name, room,
         color: colors.find(color => !room.players.some(member => member.color === color)),
         x: 0, y: 0, angle: 0, vx: 0, vy: 0, coins: 0, flowers: 0, life: 5n,
-        inputTime: 0, disconnected: performance.now(), survived: null,
+        disconnected: performance.now(), survived: null,
       };
       room.players.push(player);
       sessions.set(player.token, player);
@@ -136,14 +136,7 @@ const server = createServer(async (request, response) => {
         broadcast(room);
         break;
       case '/api/input': {
-        if (room.phase !== 'play') break;
-        const x = [-1, 0, 1].includes(data.x) ? data.x : 0;
-        const y = [-1, 0, 1].includes(data.y) ? data.y : 0;
-        const length = Math.hypot(x, y) || 1;
-        player.vx = x / length;
-        player.vy = y / length;
-        if (x || y) player.angle = Math.atan2(y, x);
-        player.inputTime = performance.now();
+        if (room.phase === 'play' && data.round === room.round) turnPlayer(player, data.x, data.y);
         break;
       }
       case '/api/return':

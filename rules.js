@@ -6,6 +6,13 @@ const pickupRadius = 48;
 export const colors = ['#d8ff67', '#ffc478', '#9acbff', '#ff9cb7'];
 export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+export function turnPlayer(player, x, y) {
+  if (!((x === 0 && (y === -1 || y === 1)) || (y === 0 && (x === -1 || x === 1)))) return false;
+  if (player.vx === x && player.vy === y) return false;
+  Object.assign(player, { vx: x, vy: y, angle: Math.atan2(y, x) });
+  return true;
+}
+
 export function setShellColor(room, player, color) {
   if (room.phase !== 'lobby' || typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color)) return false;
   player.color = color.toLowerCase();
@@ -30,7 +37,7 @@ export function beginRound(room, now) {
   room.end = now + 20_000;
   room.elimination = false;
   for (const player of room.players) {
-    Object.assign(player, point(80), { flowers: 0, vx: 0, vy: 0, survived: null, life: room.damage });
+    Object.assign(player, point(80), { flowers: 0, vx: 1, vy: 0, angle: 0, survived: null, life: room.damage });
   }
 }
 
@@ -41,7 +48,7 @@ export function snapshot(room, now, connected) {
     damage: room.damage.toString(), value: room.value.toString(), flowers: room.flowers,
     players: room.players.map(player => {
       const online = connected(player);
-      const moving = room.phase === 'play' && online && now - player.inputTime <= 1200;
+      const moving = room.phase === 'play' && online;
       const { id, name, color, x, y, angle, flowers, coins, survived, life } = player;
       return {
         id, name, color, x, y, angle, coins, survived, life: life.toString(),
@@ -68,7 +75,7 @@ export function advance(room, now, seconds, connected) {
     } else {
       const starts = new Map();
       for (const player of room.players) {
-        if (now - player.inputTime > 1200 || !connected(player)) continue;
+        if (!connected(player)) continue;
         starts.set(player, { x: player.x, y: player.y });
         player.x = Math.max(edge, Math.min(width - edge, player.x + player.vx * speed * seconds));
         player.y = Math.max(edge, Math.min(height - edge, player.y + player.vy * speed * seconds));
