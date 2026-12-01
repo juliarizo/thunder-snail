@@ -89,7 +89,9 @@ const server = createServer(async (request, response) => {
     if (request.method !== 'POST' || !path.startsWith('/api/')) return reply(response, 404, { error: 'Pàgina desconeguda.' });
     const data = await body(request);
     if (path === '/api/create' || path === '/api/join') {
-      const name = typeof data.name === 'string' ? data.name.trim().slice(0, 18) : '';
+      const practice = path === '/api/create' && data.practice === true;
+      const submittedName = typeof data.name === 'string' ? data.name.trim().slice(0, 18) : '';
+      const name = submittedName || (practice ? 'Cargol' : '');
       if (!name) return reply(response, 400, { error: 'Escriu un nom per al teu cargol.' });
       let room;
       if (path === '/api/create') {
@@ -97,11 +99,11 @@ const server = createServer(async (request, response) => {
         do {
           code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
         } while (rooms.has(code));
-        room = { code, players: [], flowers: [], phase: 'lobby', round: 0, end: 0, damage: 5n, value: 1n };
+        room = { code, practice, players: [], flowers: [], phase: 'lobby', round: 0, end: 0, damage: 5n, value: 1n };
         rooms.set(code, room);
       } else {
         room = rooms.get(String(data.code).trim().toUpperCase());
-        if (!room) return reply(response, 404, { error: 'No hem trobat cap sala amb aquest codi.' });
+        if (!room || room.practice) return reply(response, 404, { error: 'No hem trobat cap sala amb aquest codi.' });
         if (room.phase !== 'lobby') return reply(response, 409, { error: 'La partida ja ha començat.' });
         if (room.players.length >= 4) return reply(response, 409, { error: 'La sala és plena.' });
       }
@@ -113,6 +115,7 @@ const server = createServer(async (request, response) => {
       };
       room.players.push(player);
       sessions.set(player.token, player);
+      if (practice) beginRound(room, performance.now());
       broadcast(room);
       return reply(response, 200, { token: player.token, id: player.id });
     }

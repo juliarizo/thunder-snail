@@ -179,7 +179,9 @@ $('entry').onsubmit = async event => {
   const buttons = [...$('entry').querySelectorAll('button')];
   buttons.forEach(button => { button.disabled = true; });
   try {
-    session = await api(action, { name, code });
+    session = action === 'practice'
+      ? await api('create', { name, practice: true })
+      : await api(action, { name, code });
     connect();
   } catch (error) {
     entryError(error.message);
@@ -220,7 +222,16 @@ $('shell-color').onchange = async event => {
     savingColor = control.disabled = false;
   }
 };
-$('back').onclick = () => api('return').catch(error => notice(error.message));
+$('back').onclick = async () => {
+  try {
+    if (state.practice) {
+      await api('leave');
+      home();
+    } else await api('return');
+  } catch (error) {
+    notice(error.message);
+  }
+};
 $('leave').onclick = async () => {
   try { await api('leave'); }
   catch (error) { notice(error.message); }
@@ -277,7 +288,8 @@ function renderState() {
   const ranked = [...state.players].sort((a, b) => b.coins - a.coins);
   if (state.phase === 'podium') {
     const winners = ranked.filter(player => player.coins === ranked[0].coins);
-    $('winner').textContent = winners.length === 1 ? `${winners[0].name} ha guanyat!` : `Empat entre ${winners.map(player => player.name).join(', ')}.`;
+    $('winner').textContent = state.practice ? 'Pràctica acabada' : winners.length === 1 ? `${winners[0].name} ha guanyat!` : `Empat entre ${winners.map(player => player.name).join(', ')}.`;
+    $('back').textContent = state.practice ? 'Tornar a l’inici' : 'Tornar a la sala';
     people('ranking', ranked, player => `${ranked.findIndex(other => other.coins === player.coins) + 1}. · ${player.coins} 🪙`);
     return;
   }

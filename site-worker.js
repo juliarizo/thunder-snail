@@ -35,11 +35,12 @@ function addPlayer(room, name, now) {
   return { code: room.code, token: player.token, id: player.id };
 }
 
-async function create(db, name, now) {
+async function create(db, name, now, practice) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = Array.from({ length: 6 }, () => alphabet[randomIndex(alphabet.length)]).join('');
-    const room = { code, players: [], flowers: [], phase: 'lobby', round: 0, end: 0, damage: 5n, value: 1n, tick: now };
+    const room = { code, practice, players: [], flowers: [], phase: 'lobby', round: 0, end: 0, damage: 5n, value: 1n, tick: now };
     const player = addPlayer(room, name, now);
+    if (practice) beginRound(room, now);
     const result = await db.prepare('INSERT OR IGNORE INTO rooms (code, expires, state) VALUES (?, ?, ?)')
       .bind(code, now + expiry, encode(room)).run();
     if (result.meta.changes) return json(player);
@@ -52,7 +53,7 @@ function applyAction(action, room, data, name, now) {
   const count = room.players.length;
   room.players = room.players.filter(player => now - player.lastSeen < 15_000);
   if (action === 'join') {
-    if (!room.players.length) return { response: error(inactive, 404) };
+    if (!room.players.length || room.practice) return { response: error(inactive, 404) };
     if (room.phase !== 'lobby') return { response: error('La partida ja ha començat.', 409) };
     if (room.players.length >= 4) return { response: error('La sala és plena.', 409) };
     return { changed: true, response: json(addPlayer(room, name, now)) };
@@ -133,13 +134,15 @@ export default {
     } catch {
       return error('Petició incorrecta.', 400);
     }
-    const name = typeof data.name === 'string' ? data.name.trim().slice(0, 18) : '';
+    const practice = action === 'create' && data.practice === true;
+    const submittedName = typeof data.name === 'string' ? data.name.trim().slice(0, 18) : '';
+    const name = submittedName || (practice ? 'Cargol' : '');
     if ((action === 'create' || action === 'join') && !name) return error('Escriu un nom per al teu cargol.', 400);
     const db = env.DB.withSession('first-primary');
     if (action === 'create') {
       const now = Date.now();
       if (randomIndex(16) === 0) ctx.waitUntil(env.DB.prepare('DELETE FROM rooms WHERE expires < ?').bind(now).run());
-      return create(db, name, now);
+      return create(db, name, now, practice);
     }
     const code = typeof data.code === 'string' ? data.code.trim().toUpperCase() : '';
     if (!codePattern.test(code)) return error(inactive, 404);

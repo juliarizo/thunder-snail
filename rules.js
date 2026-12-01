@@ -36,7 +36,7 @@ export function beginRound(room, now) {
 
 export function snapshot(room, now, connected) {
   return {
-    code: room.code, host: room.players[0]?.id, phase: room.phase, round: room.round,
+    code: room.code, host: room.players[0]?.id, phase: room.phase, round: room.round, practice: Boolean(room.practice),
     remaining: Math.max(0, room.end - now), width, height, speed, edge,
     damage: room.damage.toString(), value: room.value.toString(), flowers: room.flowers,
     players: room.players.map(player => {
