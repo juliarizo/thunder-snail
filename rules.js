@@ -2,7 +2,7 @@ const width = 1760;
 const height = 1120;
 const speed = 265;
 const edge = 24;
-const pickupRadius = 32;
+const pickupRadius = 48;
 export const colors = ['#d8ff67', '#ffc478', '#9acbff', '#ff9cb7'];
 export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 

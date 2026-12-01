@@ -70,6 +70,8 @@ function home() {
 function receive(update) {
   clearTimeout(reconnectTimeout);
   const changed = update.phase !== state?.phase || update.round !== state?.round;
+  const previous = state?.players.find(player => player.id === session?.id);
+  const current = update.players.find(player => player.id === session?.id);
   if (update.round !== state?.round) poses.clear();
   if (changed) motionFrames.length = 0;
   state = update;
@@ -81,6 +83,9 @@ function receive(update) {
   deadline = receivedAt + state.remaining;
   if (changed && state.phase === 'play') lastInput = '';
   renderState();
+  if (!changed && update.phase === 'play' && previous && current && BigInt(current.defense) > BigInt(previous.defense)) {
+    $('defense').animate?.([{ color: '#ffffff' }, { color: '#d8ff67' }], 350);
+  }
 }
 
 async function poll() {
