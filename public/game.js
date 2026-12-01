@@ -396,35 +396,70 @@ function flower(x, y, id) {
   ellipse(x, y, 3.4, 3.4, '#fff3be');
 }
 
+const snailSprites = new Map();
+const snailSpriteSize = 84;
+
+function paintSnail(color) {
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = snailSpriteSize * 3;
+  const paint = sprite.getContext('2d');
+  paint.scale(3, 3);
+  paint.translate(snailSpriteSize / 2, snailSpriteSize / 2);
+  const body = '#c9ca82';
+  ellipse(-1, 5, 33, 17, '#09120d80', 0, paint);
+
+  paint.beginPath();
+  paint.moveTo(-33, 4);
+  paint.bezierCurveTo(-31, -3, -19, -8, -8, -9);
+  paint.bezierCurveTo(5, -11, 12, -16, 23, -12);
+  paint.bezierCurveTo(36, -10, 37, 8, 25, 13);
+  paint.bezierCurveTo(13, 19, -21, 12, -33, 4);
+  paint.fillStyle = body;
+  paint.fill();
+
+  paint.strokeStyle = body;
+  paint.lineWidth = 3.8;
+  paint.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    paint.beginPath();
+    paint.moveTo(23, side * 8);
+    paint.quadraticCurveTo(30, side * 10, 35, side * 17);
+    paint.stroke();
+    ellipse(26, side * 5, 1.8, 1.8, '#454a29', 0, paint);
+  }
+  ellipse(32, 0, .9, 2, '#66683b', 0, paint);
+
+  ellipse(-8, -2, 22, 21, color, -.2, paint);
+  ellipse(-8, -2, 22, 21, '#48503286', -.2, paint);
+  paint.beginPath();
+  paint.moveTo(-24, -4);
+  paint.bezierCurveTo(-16, -12, -7, 9, 3, 6);
+  paint.bezierCurveTo(14, 3, 8, -13, -2, -13);
+  paint.bezierCurveTo(-11, -13, -10, -2, -3, -3);
+  paint.strokeStyle = '#f2e9bf9c';
+  paint.lineWidth = 3.6;
+  paint.stroke();
+  for (let i = 0; i < 44; i++) {
+    const grainX = (i * 43 % 39) - 27;
+    const grainY = (i * 31 % 37) - 20;
+    if (Math.hypot(grainX + 8, grainY + 2) < 20) {
+      ellipse(grainX, grainY, .35 + (i % 3) * .17, .45, '#fff3d436', i, paint);
+    }
+  }
+  return sprite;
+}
+
 function snail(x, y, angle, color, protectedShell) {
+  if (!snailSprites.has(color)) {
+    if (snailSprites.size >= 16) snailSprites.delete(snailSprites.keys().next().value);
+    snailSprites.set(color, paintSnail(color));
+  }
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  ellipse(-3, 3, 26, 17, '#07140cbd');
-  if (protectedShell) ellipse(0, 0, 32, 29, '#d8ff6745');
-  ellipse(1, 0, 26, 11, '#92ac76');
-  ellipse(19, 0, 12, 13, '#b7d094');
-  for (const side of [-1, 1]) {
-    ctx.strokeStyle = '#b7d094';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(23, side * 7);
-    ctx.lineTo(31, side * 13);
-    ctx.stroke();
-    ellipse(31, side * 13, 4, 4, '#f5f9db');
-    ellipse(32, side * 13, 2, 2, '#17241a');
-  }
-  ellipse(-7, 0, 20, 18, color);
-  ctx.beginPath();
-  for (let i = 0; i <= 48; i++) {
-    const radius = 14 * (1 - i / 52);
-    const turn = i * .21;
-    ctx.lineTo(-7 + Math.cos(turn) * radius, Math.sin(turn) * radius);
-  }
-  ctx.strokeStyle = '#2634219c';
-  ctx.lineWidth = 2.5;
-  ctx.lineCap = 'round';
-  ctx.stroke();
+  if (protectedShell) ellipse(0, 0, 37, 28, '#d8ff6745');
+  const offset = -snailSpriteSize / 2;
+  ctx.drawImage(snailSprites.get(color), offset, offset, snailSpriteSize, snailSpriteSize);
   ctx.restore();
 }
 
