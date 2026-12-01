@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { advance, alphabet, beginRound, colors, snapshot } from './rules.js';
+import { advance, alphabet, beginRound, colors, setShellColor, snapshot } from './rules.js';
 import { performance } from 'node:perf_hooks';
 
 const rooms = new Map();
@@ -121,6 +121,10 @@ const server = createServer(async (request, response) => {
     if (!player) return reply(response, 404, { error: 'La sala ja no està disponible.' });
     const { room } = player;
     switch (path) {
+      case '/api/color':
+        if (!setShellColor(room, player, data.color)) return reply(response, 400, { error: 'Tria un color vàlid mentre siguis a la sala.' });
+        broadcast(room);
+        break;
       case '/api/start':
         if (room.players[0] !== player || room.phase !== 'lobby' || room.players.filter(member => member.stream).length < 2) {
           return reply(response, 409, { error: 'Calen almenys dos jugadors connectats i ha de començar l’amfitrió.' });

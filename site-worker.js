@@ -1,4 +1,4 @@
-import { advance, alphabet, beginRound, colors, randomIndex, snapshot } from './rules.js';
+import { advance, alphabet, beginRound, colors, randomIndex, setShellColor, snapshot } from './rules.js';
 
 const expiry = 60 * 60 * 1000;
 const codePattern = /^[A-HJ-NP-Z2-9]{6}$/;
@@ -90,6 +90,9 @@ function applyAction(action, room, data, name, now) {
       }
       return { changed, response: json(snapshot(room, now, connected)) };
     }
+    case 'color':
+      if (!setShellColor(room, player, data.color)) return { response: error('Tria un color vàlid mentre siguis a la sala.', 400) };
+      break;
     case 'start':
       if (room.players[0] !== player || room.phase !== 'lobby' || room.players.filter(connected).length < 2) {
         return { response: error('Calen almenys dos jugadors connectats i ha de començar l’amfitrió.', 409) };

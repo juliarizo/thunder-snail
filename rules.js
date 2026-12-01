@@ -6,6 +6,12 @@ const pickupRadius = 32;
 export const colors = ['#d8ff67', '#ffc478', '#9acbff', '#ff9cb7'];
 export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+export function setShellColor(room, player, color) {
+  if (room.phase !== 'lobby' || typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color)) return false;
+  player.color = color.toLowerCase();
+  return true;
+}
+
 export function randomIndex(limit) {
   return Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * limit);
 }

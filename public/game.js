@@ -23,6 +23,8 @@ let pollInFlight = false;
 let deadline = 0;
 let receivedAt = 0;
 let networkLead = 0;
+let savingColor = false;
+let shownColor;
 let lastFrame;
 let viewWidth = 0;
 let viewHeight = 0;
@@ -197,6 +199,22 @@ $('copy').onclick = async () => {
   }
 };
 $('start').onclick = () => api('start').catch(error => notice(error.message));
+$('shell-color').onchange = async event => {
+  const control = event.currentTarget;
+  savingColor = control.disabled = true;
+  try {
+    await api('color', { color: control.value });
+    if (polling && !pollInFlight) {
+      clearTimeout(pollTimeout);
+      poll();
+    }
+  } catch (error) {
+    if (shownColor) control.value = shownColor;
+    notice(error.message);
+  } finally {
+    savingColor = control.disabled = false;
+  }
+};
 $('back').onclick = () => api('return').catch(error => notice(error.message));
 $('leave').onclick = async () => {
   try { await api('leave'); }
@@ -238,6 +256,10 @@ function renderState() {
   if (!me) return home();
   show(state.phase);
   if (state.phase === 'lobby') {
+    if (shownColor !== me.color) {
+      shownColor = me.color;
+      if (!savingColor) $('shell-color').value = me.color;
+    }
     const count = state.players.filter(player => player.connected).length;
     const host = state.host === me.id;
     $('room-code').textContent = state.code;
