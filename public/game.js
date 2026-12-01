@@ -101,7 +101,7 @@ function receive(update) {
   if (changed && state.phase === 'play') lastInput = '';
   renderState();
   if (!changed && update.phase === 'play' && previous && current && BigInt(current.defense) > BigInt(previous.defense)) {
-    $('defense').animate?.([{ color: '#aa4631' }, { color: '#694922' }], 350);
+    $('defense').animate?.([{ color: '#ffffff' }, { color: '#d8ff67' }], 350);
   }
 }
 
@@ -385,28 +385,27 @@ function ellipse(x, y, rx, ry, color, rotation = 0, surface = ctx) {
 }
 
 function flower(x, y, id) {
-  const color = ['#ad463a', '#b45067', '#745d8f', '#b37320'][id % 4];
-  ellipse(x, y + 5, 13, 8, '#5d3c2870');
-  ellipse(x, y, 13, 12, '#fff1cb');
+  const color = ['#ffba94', '#ec91b5', '#b1a0ff', '#f9dc88'][id % 4];
+  ellipse(x, y + 5, 12, 7, '#09190ea0');
+  ellipse(x - 5, y + 4, 7, 3, '#568a5a', .6);
+  ellipse(x + 5, y + 4, 7, 3, '#74a46a', -.6);
   for (let petal = 0; petal < 5; petal++) {
     const angle = petal * Math.PI * 2 / 5 + id;
     ellipse(x + Math.cos(angle) * 6, y + Math.sin(angle) * 6, 4.9, 4.2, color, angle);
   }
-  ellipse(x, y, 3.4, 3.4, '#f7cb63');
+  ellipse(x, y, 3.4, 3.4, '#fff3be');
 }
 
 function snail(x, y, angle, color, protectedShell) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  ellipse(-3, 4, 27, 18, '#573a2880');
-  if (protectedShell) ellipse(0, 0, 33, 30, '#fff1b375');
-  ellipse(1, 0, 27, 12, '#fff1cc');
-  ellipse(1, 0, 25, 10, '#a2a568');
-  ellipse(19, 0, 12, 13, '#fff1cc');
-  ellipse(19, 0, 10, 11, '#b3b675');
+  ellipse(-3, 3, 26, 17, '#07140cbd');
+  if (protectedShell) ellipse(0, 0, 32, 29, '#d8ff6745');
+  ellipse(1, 0, 26, 11, '#92ac76');
+  ellipse(19, 0, 12, 13, '#b7d094');
   for (const side of [-1, 1]) {
-    ctx.strokeStyle = '#fff1cc';
+    ctx.strokeStyle = '#b7d094';
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(23, side * 7);
@@ -415,9 +414,7 @@ function snail(x, y, angle, color, protectedShell) {
     ellipse(31, side * 13, 4, 4, '#f5f9db');
     ellipse(32, side * 13, 2, 2, '#17241a');
   }
-  ellipse(-7, 0, 22, 20, '#69452d');
-  ellipse(-7, 0, 21, 19, '#fff1cc');
-  ellipse(-7, 0, 18.5, 16.5, color);
+  ellipse(-7, 0, 20, 18, color);
   ctx.beginPath();
   for (let i = 0; i <= 48; i++) {
     const radius = 14 * (1 - i / 52);
@@ -432,69 +429,24 @@ function snail(x, y, angle, color, protectedShell) {
 }
 
 function ground(left, top, width, height, surface = ctx) {
-  surface.fillStyle = '#bda36d';
+  surface.fillStyle = '#15251a';
   surface.fillRect(left, top, width, height);
   for (let y = Math.floor(top / 64); y * 64 < top + height; y++) {
     for (let x = Math.floor(left / 64); x * 64 < left + width; x++) {
       const seed = ((x * 73856093) ^ (y * 19349663)) >>> 0;
       const px = x * 64 + seed % 50;
       const py = y * 64 + (seed >>> 8) % 50;
-      ellipse(px, py, 32, 18, seed % 2 ? '#a9a16a' : '#c7ab73', seed % 6, surface);
+      ellipse(px, py, 27, 17, seed % 2 ? '#1c3020' : '#182b1e', seed % 6, surface);
       for (let leaf = -1; leaf <= 1; leaf++) {
-        ellipse(px + leaf * 5, py - Math.abs(leaf), 2.6, 5, '#777a47', leaf * .55, surface);
+        ellipse(px + leaf * 5, py - Math.abs(leaf), 2.6, 5, '#29442d', leaf * .55, surface);
       }
-      if (seed % 7 === 0) {
-        ellipse(px + 14, py - 5, 2.8, 5, '#e6d4a9', 0, surface);
-        ellipse(px + 14, py - 10, 7, 4, '#92573b', 0, surface);
-      }
+      if (seed % 7 === 0) ellipse(px + 12, py - 11, 3, 2, '#627554', 0, surface);
     }
   }
 }
 
 function clamp(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, value));
-}
-
-function woodland(width, height) {
-  const sky = ctx.createLinearGradient(0, 0, 0, height);
-  sky.addColorStop(0, '#acb9bb');
-  sky.addColorStop(.7, '#ead3a4');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, width, height);
-  for (const [x, y, size] of [[.12,.19,.09],[.43,.11,.08],[.78,.23,.09],[.96,.14,.08]]) {
-    ellipse(width * x, height * y, width * size, height * .047, '#f5e8ca');
-    ellipse(width * (x + .016), height * (y - .026), width * size * .5, height * .042, '#f5e8ca');
-  }
-  for (let i = 0; i < 13; i++) {
-    const x = width * (i + .4) / 13;
-    const base = height * (.76 + (i % 3) * .045);
-    const size = height * (.11 + (i * 7 % 5) * .025);
-    const spread = Math.min(size * .48, width * .065);
-    ctx.fillStyle = '#795235';
-    ctx.fillRect(x - 4, base - size * .25, 8, size * .35);
-    ctx.beginPath();
-    ctx.moveTo(x, base - size);
-    ctx.lineTo(x + spread * .65, base - size * .47);
-    ctx.lineTo(x + spread * .34, base - size * .47);
-    ctx.lineTo(x + spread, base);
-    ctx.lineTo(x - spread, base);
-    ctx.lineTo(x - spread * .34, base - size * .47);
-    ctx.lineTo(x - spread * .65, base - size * .47);
-    ctx.closePath();
-    ctx.fillStyle = ['#b2743f', '#9c8846', '#c09350'][i % 3];
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#f3ddb0';
-    ctx.stroke();
-  }
-  ellipse(width * .24, height * 1.02, width * .68, height * .25, '#8a8b56');
-  ellipse(width * .82, height * 1.02, width * .58, height * .22, '#b48a51');
-  for (const [x, y] of [[.07,.88],[.14,.91],[.85,.88],[.94,.92]]) {
-    ellipse(width * x, height * y, 5, 11, '#f5e2b9');
-    ellipse(width * x, height * y - 10, 14, 8, '#a24939');
-    ellipse(width * x - 5, height * y - 12, 2, 2, '#fff1cb');
-    ellipse(width * x + 5, height * y - 10, 2, 2, '#fff1cb');
-  }
 }
 
 function updatePoses(time, seconds) {
@@ -563,7 +515,8 @@ function draw(time) {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   const playing = state?.phase === 'play' || state?.phase === 'salt';
   if (!playing) {
-    woodland(viewWidth, viewHeight);
+    ground(0, 0, viewWidth, viewHeight);
+    for (let i = 0; i < 22; i++) flower((i * 137 + 53) % viewWidth, (i * 89 + 81) % viewHeight, i);
     const size = Math.min(viewWidth, viewHeight);
     for (const [x, y, angle, color] of [[.17, .35, .5, '#d8ff67'], [.84, .64, -2.6, '#ffc478']]) {
       ctx.save();
@@ -579,7 +532,7 @@ function draw(time) {
   const me = poses.get(session.id);
   const left = Math.max(0, Math.min(state.width - viewWidth, me.x - viewWidth / 2));
   const top = Math.max(0, Math.min(state.height - viewHeight, me.y - viewHeight / 2));
-  ctx.fillStyle = '#7b5538';
+  ctx.fillStyle = '#0e1811';
   ctx.fillRect(0, 0, viewWidth, viewHeight);
   ctx.save();
   ctx.translate(-left, -top);
@@ -592,7 +545,7 @@ function draw(time) {
     ground(0, 0, terrain.width, terrain.height, terrain.getContext('2d'));
   }
   ctx.drawImage(terrain, 0, 0);
-  ctx.strokeStyle = '#f5e1b5';
+  ctx.strokeStyle = '#5d7c4e';
   ctx.lineWidth = 5;
   ctx.strokeRect(0, 0, state.width, state.height);
   for (const item of state.flowers) flower(item.x, item.y, item.id);
@@ -602,10 +555,7 @@ function draw(time) {
     snail(x, y, angle, player.color, BigInt(player.defense) >= BigInt(state.damage));
     ctx.font = '700 14px system-ui';
     ctx.textAlign = 'center';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#fff1ce';
-    ctx.strokeText(player.name, x, y - 33);
-    ctx.fillStyle = '#3e291b';
+    ctx.fillStyle = '#f4f8eb';
     ctx.fillText(player.name, x, y - 33);
   }
   ctx.restore();
