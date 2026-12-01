@@ -20,6 +20,7 @@ let pollTimeout;
 let pollInFlight = false;
 let deadline = 0;
 let receivedAt = 0;
+let networkLead = 0;
 let lastFrame;
 let viewWidth = 0;
 let viewHeight = 0;
@@ -75,11 +76,16 @@ function receive(update) {
 async function poll() {
   if (!session || pollInFlight) return;
   const current = session;
+  const sentAt = performance.now();
+  const sentInput = direction();
   pollInFlight = true;
   let delay;
   try {
-    const update = await api('sync', direction());
-    if (session === current) receive(update);
+    const update = await api('sync', sentInput);
+    if (session === current) {
+      networkLead += (Math.min((performance.now() - sentAt) / 2, 100) - networkLead) * .2;
+      receive(update);
+    }
   } catch (error) {
     if (session === current && error.status === 404) {
       home();
@@ -92,7 +98,10 @@ async function poll() {
     pollInFlight = false;
     if (session) {
       const playing = state?.phase === 'play' || state?.phase === 'salt';
-      pollTimeout = setTimeout(poll, delay ?? (playing ? 135 : 800));
+      const { x, y } = direction();
+      const changed = x !== sentInput.x || y !== sentInput.y;
+      const interval = playing ? (changed ? 0 : 140) : 800;
+      pollTimeout = setTimeout(poll, delay ?? Math.max(0, interval - (performance.now() - sentAt)));
     }
   }
 }
@@ -387,7 +396,7 @@ function clamp(value, minimum, maximum) {
 
 function updatePoses(time, seconds) {
   const age = Math.max(0, time - receivedAt);
-  const elapsed = Math.min(age, 180) / 1000;
+  const elapsed = Math.min(age + networkLead, 220) / 1000;
   const canMove = state.phase === 'play' && time < deadline;
   const { x, y } = canMove ? direction() : { x: 0, y: 0 };
   const length = Math.hypot(x, y) || 1;
@@ -417,7 +426,8 @@ function updatePoses(time, seconds) {
     const matchesInput = localX === vx && localY === vy;
     const gap = Math.hypot(targetX - pose.x, targetY - pose.y);
     if (!predict || matchesInput || gap > state.speed * .32) {
-      const weight = 1 - Math.exp(-seconds / (local ? .12 : .07));
+      const smoothing = local && (x || y) ? .22 : .09;
+      const weight = 1 - Math.exp(-seconds / smoothing);
       pose.x += (targetX - pose.x) * weight;
       pose.y += (targetY - pose.y) * weight;
     }

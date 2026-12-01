@@ -2,6 +2,7 @@ const width = 1760;
 const height = 1120;
 const speed = 265;
 const edge = 24;
+const pickupRadius = 32;
 export const colors = ['#d8ff67', '#ffc478', '#9acbff', '#ff9cb7'];
 export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -58,17 +59,24 @@ export function advance(room, now, seconds, connected) {
       room.phase = 'salt';
       room.end = now + 2800;
     } else {
+      const starts = new Map();
       for (const player of room.players) {
         if (now - player.inputTime > 1200 || !connected(player)) continue;
+        starts.set(player, { x: player.x, y: player.y });
         player.x = Math.max(edge, Math.min(width - edge, player.x + player.vx * speed * seconds));
         player.y = Math.max(edge, Math.min(height - edge, player.y + player.vy * speed * seconds));
       }
       room.flowers = room.flowers.filter(flower => {
         let closest = null;
-        let distance = 28;
+        let distance = pickupRadius;
         for (const player of room.players) {
           if (!connected(player)) continue;
-          const gap = Math.hypot(player.x - flower.x, player.y - flower.y);
+          const start = starts.get(player) ?? player;
+          const dx = player.x - start.x;
+          const dy = player.y - start.y;
+          const progress = ((flower.x - start.x) * dx + (flower.y - start.y) * dy) / (dx * dx + dy * dy || 1);
+          const along = Math.max(0, Math.min(1, progress));
+          const gap = Math.hypot(start.x + dx * along - flower.x, start.y + dy * along - flower.y);
           if (gap < distance) [closest, distance] = [player, gap];
         }
         if (closest) closest.flowers++;
