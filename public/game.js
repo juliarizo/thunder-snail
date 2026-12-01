@@ -6,6 +6,7 @@ const keys = new Set();
 const movement = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright']);
 const polling = document.querySelector('meta[name="game-transport"]')?.content === 'poll';
 const poses = new Map();
+const motionFrames = [];
 let session;
 try {
   const saved = JSON.parse(sessionStorage.getItem('thunder-snail') || 'null');
@@ -59,6 +60,7 @@ function home() {
   state = undefined;
   keys.clear();
   poses.clear();
+  motionFrames.length = 0;
   saveSession();
   show('home');
 }
@@ -67,8 +69,13 @@ function receive(update) {
   clearTimeout(reconnectTimeout);
   const changed = update.phase !== state?.phase || update.round !== state?.round;
   if (update.round !== state?.round) poses.clear();
+  if (changed) motionFrames.length = 0;
   state = update;
   receivedAt = performance.now();
+  if (update.phase === 'play') {
+    motionFrames.push({ time: receivedAt, players: new Map(update.players.map(player => [player.id, player])) });
+    while (motionFrames.length > 12) motionFrames.shift();
+  }
   deadline = receivedAt + state.remaining;
   if (changed && state.phase === 'play') lastInput = '';
   renderState();
@@ -403,6 +410,11 @@ function updatePoses(time, seconds) {
   const length = Math.hypot(x, y) || 1;
   const localX = x / length;
   const localY = y / length;
+  // Render the other players between received positions, with a small buffer for network jitter.
+  const renderTime = time - (polling ? 240 : 100);
+  while (motionFrames.length > 2 && motionFrames[1].time <= renderTime) motionFrames.shift();
+  const [earlier, later] = motionFrames;
+  const fraction = earlier && later ? clamp((renderTime - earlier.time) / (later.time - earlier.time || 1), 0, 1) : 0;
   const activeIds = new Set(state.players.map(player => player.id));
   for (const id of poses.keys()) if (!activeIds.has(id)) poses.delete(id);
 
@@ -410,6 +422,15 @@ function updatePoses(time, seconds) {
     if (!poses.has(player.id)) poses.set(player.id, { x: player.x, y: player.y, angle: player.angle });
     const pose = poses.get(player.id);
     const local = player.id === session.id;
+    if (!local && canMove && earlier) {
+      const from = earlier.players.get(player.id) ?? player;
+      const to = later?.players.get(player.id) ?? from;
+      pose.x = from.x + (to.x - from.x) * fraction;
+      pose.y = from.y + (to.y - from.y) * fraction;
+      const turn = Math.atan2(Math.sin(to.angle - from.angle), Math.cos(to.angle - from.angle));
+      pose.angle = from.angle + turn * fraction;
+      continue;
+    }
     const vx = canMove ? player.vx : 0;
     const vy = canMove ? player.vy : 0;
     const targetX = clamp(player.x + vx * state.speed * elapsed, state.edge, state.width - state.edge);
@@ -429,7 +450,7 @@ function updatePoses(time, seconds) {
     if (!predict || matchesInput || gap > state.speed * .32) {
       const smoothing = local && (x || y) ? .22 : .09;
       const weight = 1 - Math.exp(-seconds / smoothing);
-      const correctionLimit = predict && (x || y) ? state.speed * seconds * .25 : Infinity;
+      const correctionLimit = predict && (x || y) ? state.speed * seconds * .10 : Infinity;
       pose.x += clamp((targetX - pose.x) * weight, -correctionLimit, correctionLimit);
       pose.y += clamp((targetY - pose.y) * weight, -correctionLimit, correctionLimit);
     }
