@@ -1,6 +1,7 @@
 const $ = id => document.getElementById(id);
 const canvas = $('field');
 const ctx = canvas.getContext('2d');
+const terrain = document.createElement('canvas');
 const keys = new Set();
 const movement = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright']);
 const polling = document.querySelector('meta[name="game-transport"]')?.content === 'poll';
@@ -322,11 +323,11 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-function ellipse(x, y, rx, ry, color, rotation = 0) {
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, rotation, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill();
+function ellipse(x, y, rx, ry, color, rotation = 0, surface = ctx) {
+  surface.beginPath();
+  surface.ellipse(x, y, rx, ry, rotation, 0, Math.PI * 2);
+  surface.fillStyle = color;
+  surface.fill();
 }
 
 function flower(x, y, id) {
@@ -373,19 +374,19 @@ function snail(x, y, angle, color, protectedShell) {
   ctx.restore();
 }
 
-function ground(left, top, width, height) {
-  ctx.fillStyle = '#15251a';
-  ctx.fillRect(left, top, width, height);
+function ground(left, top, width, height, surface = ctx) {
+  surface.fillStyle = '#15251a';
+  surface.fillRect(left, top, width, height);
   for (let y = Math.floor(top / 64); y * 64 < top + height; y++) {
     for (let x = Math.floor(left / 64); x * 64 < left + width; x++) {
       const seed = ((x * 73856093) ^ (y * 19349663)) >>> 0;
       const px = x * 64 + seed % 50;
       const py = y * 64 + (seed >>> 8) % 50;
-      ellipse(px, py, 27, 17, seed % 2 ? '#1c3020' : '#182b1e', seed % 6);
+      ellipse(px, py, 27, 17, seed % 2 ? '#1c3020' : '#182b1e', seed % 6, surface);
       for (let leaf = -1; leaf <= 1; leaf++) {
-        ellipse(px + leaf * 5, py - Math.abs(leaf), 2.6, 5, '#29442d', leaf * .55);
+        ellipse(px + leaf * 5, py - Math.abs(leaf), 2.6, 5, '#29442d', leaf * .55, surface);
       }
-      if (seed % 7 === 0) ellipse(px + 12, py - 11, 3, 2, '#627554');
+      if (seed % 7 === 0) ellipse(px + 12, py - 11, 3, 2, '#627554', 0, surface);
     }
   }
 }
@@ -428,8 +429,9 @@ function updatePoses(time, seconds) {
     if (!predict || matchesInput || gap > state.speed * .32) {
       const smoothing = local && (x || y) ? .22 : .09;
       const weight = 1 - Math.exp(-seconds / smoothing);
-      pose.x += (targetX - pose.x) * weight;
-      pose.y += (targetY - pose.y) * weight;
+      const correctionLimit = predict && (x || y) ? state.speed * seconds * .25 : Infinity;
+      pose.x += clamp((targetX - pose.x) * weight, -correctionLimit, correctionLimit);
+      pose.y += clamp((targetY - pose.y) * weight, -correctionLimit, correctionLimit);
     }
     pose.x = clamp(pose.x, state.edge, state.width - state.edge);
     pose.y = clamp(pose.y, state.edge, state.height - state.edge);
@@ -469,7 +471,12 @@ function draw(time) {
   ctx.beginPath();
   ctx.rect(0, 0, state.width, state.height);
   ctx.clip();
-  ground(left, top, viewWidth, viewHeight);
+  if (terrain.width !== state.width || terrain.height !== state.height) {
+    terrain.width = state.width;
+    terrain.height = state.height;
+    ground(0, 0, terrain.width, terrain.height, terrain.getContext('2d'));
+  }
+  ctx.drawImage(terrain, 0, 0);
   ctx.strokeStyle = '#5d7c4e';
   ctx.lineWidth = 5;
   ctx.strokeRect(0, 0, state.width, state.height);
