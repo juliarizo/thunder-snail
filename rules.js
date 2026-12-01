@@ -22,9 +22,10 @@ export function point(inset) {
 
 export function beginRound(room, now) {
   room.round++;
-  room.damage = 5n << BigInt(room.round - 1);
-  room.value = room.damage / 5n;
-  room.flowers = Array.from({ length: Math.max(14, 64 - 4 * room.round) }, (_, id) => ({ id, ...point(35) }));
+  room.damage = BigInt(5 + Math.floor((room.round - 1) / 2));
+  room.value = 1n;
+  const flowerCount = Math.max(Number(room.damage) * room.players.length, 62 - 2 * room.round);
+  room.flowers = Array.from({ length: flowerCount }, (_, id) => ({ id, ...point(35) }));
   room.phase = 'play';
   room.end = now + 20_000;
   room.elimination = false;
@@ -55,7 +56,7 @@ export function advance(room, now, seconds, connected) {
   if (room.phase === 'play') {
     if (now >= room.end) {
       for (const player of room.players) {
-        player.survived = player.flowers >= 5;
+        player.survived = BigInt(player.flowers) * room.value >= room.damage;
         if (player.survived) player.coins++;
         else {
           player.life -= room.damage;
