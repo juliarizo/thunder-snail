@@ -41,7 +41,7 @@ setInterval(() => {
     advance(room, now, seconds, player => Boolean(player.stream));
     broadcast(room, now);
   }
-}, 50).unref();
+}, 33).unref();
 
 function reply(response, status, data) {
   response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });

@@ -7,6 +7,7 @@ const movement = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowleft', 'arrowdown
 const polling = document.querySelector('meta[name="game-transport"]')?.content === 'poll';
 const poses = new Map();
 const motionFrames = [];
+let motionClockOffset;
 let session;
 try {
   const saved = JSON.parse(sessionStorage.getItem('thunder-snail') || 'null');
@@ -73,11 +74,17 @@ function receive(update) {
   const previous = state?.players.find(player => player.id === session?.id);
   const current = update.players.find(player => player.id === session?.id);
   if (update.round !== state?.round) poses.clear();
-  if (changed) motionFrames.length = 0;
+  if (changed) {
+    motionFrames.length = 0;
+    motionClockOffset = undefined;
+  }
   state = update;
   receivedAt = performance.now();
   if (update.phase === 'play') {
-    motionFrames.push({ time: receivedAt, players: new Map(update.players.map(player => [player.id, player])) });
+    const serverTime = Number.isFinite(update.time) ? update.time : receivedAt;
+    motionClockOffset ??= receivedAt - serverTime;
+    const frame = { time: serverTime + motionClockOffset, players: new Map(update.players.map(player => [player.id, player])) };
+    if (frame.time > (motionFrames.at(-1)?.time ?? -Infinity)) motionFrames.push(frame);
     while (motionFrames.length > 12) motionFrames.shift();
   }
   deadline = receivedAt + state.remaining;

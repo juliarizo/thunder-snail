@@ -22,7 +22,7 @@ export function point(inset) {
 
 export function beginRound(room, now) {
   room.round++;
-  room.damage = BigInt(5 + Math.floor((room.round - 1) / 2));
+  room.damage = BigInt(5 + Math.floor((room.round - 1) * 3 / 4));
   room.value = 1n;
   const flowerCount = Math.max(Number(room.damage) * room.players.length, 62 - 2 * room.round);
   room.flowers = Array.from({ length: flowerCount }, (_, id) => ({ id, ...point(35) }));
@@ -37,7 +37,7 @@ export function beginRound(room, now) {
 export function snapshot(room, now, connected) {
   return {
     code: room.code, host: room.players[0]?.id, phase: room.phase, round: room.round, practice: Boolean(room.practice),
-    remaining: Math.max(0, room.end - now), width, height, speed, edge,
+    time: now, remaining: Math.max(0, room.end - now), width, height, speed, edge,
     damage: room.damage.toString(), value: room.value.toString(), flowers: room.flowers,
     players: room.players.map(player => {
       const online = connected(player);
