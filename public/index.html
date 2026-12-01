@@ -40,6 +40,17 @@
       <p>Comparteix el codi per convidar els teus amics.</p>
       <div class="room-code"><strong id="room-code"></strong><button id="copy" class="secondary">Copiar</button></div>
       <div class="shell-color"><label for="shell-color">Color de la teva closca</label><input id="shell-color" type="color" value="#d8ff67"></div>
+      <div class="shell-color shell-shape">
+        <div><label for="shell-shape">Forma de la closca</label>
+          <select id="shell-shape">
+            <option value="normal">Normal</option><option value="star">Estrella</option>
+            <option value="seashell">Petxina</option><option value="tv">Televisió</option>
+            <option value="sponge">Esponja marina</option><option value="frog">Granota</option>
+            <option value="mushroom">Bolet</option>
+          </select>
+        </div>
+        <canvas id="shell-preview" width="168" height="104" aria-hidden="true"></canvas>
+      </div>
       <h3>Jugadors <span id="count"></span></h3>
       <ul id="members" class="people"></ul>
       <button id="start" class="primary" disabled>Començar partida</button>

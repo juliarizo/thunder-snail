@@ -46,6 +46,8 @@ button{border:1px solid transparent;border-radius:11px;padding:10px 14px;min-hei
 .room-code strong{color:var(--lime);font:900 clamp(1.25rem,6vw,1.9rem) ui-monospace,monospace;letter-spacing:.14em}
 .shell-color{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;text-align:left}
 .shell-color input{width:62px;height:44px;padding:4px;cursor:pointer}
+.shell-shape select{margin-top:5px;padding:8px 10px;min-height:44px;max-width:100%;border:1px solid var(--line);border-radius:8px;background:#111a14;color:inherit;font:inherit}
+#shell-preview{width:84px;height:52px;flex:none;border:1px solid var(--line);border-radius:10px;background:#111a14}
 .people{list-style:none;margin:10px 0 16px;padding:0;display:grid;gap:6px}
 .people li{display:flex;align-items:center;gap:9px;border:1px solid var(--line);background:#141d17;border-radius:9px;padding:9px 10px;text-align:left;min-width:0}
 .people i{flex:none;width:10px;height:10px;border-radius:50%}

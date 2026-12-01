@@ -223,6 +223,22 @@ $('copy').onclick = async () => {
   }
 };
 $('start').onclick = () => api('start').catch(error => notice(error.message));
+$('shell-color').oninput = drawShellPreview;
+$('shell-shape').onchange = async event => {
+  const control = event.currentTarget;
+  const shape = control.value;
+  control.disabled = true;
+  drawShellPreview();
+  try {
+    await api('shape', { shape });
+  } catch (error) {
+    control.value = state?.players.find(player => player.id === session?.id)?.shape ?? 'normal';
+    drawShellPreview();
+    notice(error.message);
+  } finally {
+    control.disabled = false;
+  }
+};
 $('shell-color').onchange = async event => {
   const control = event.currentTarget;
   savingColor = control.disabled = true;
@@ -293,6 +309,8 @@ function renderState() {
       shownColor = me.color;
       if (!savingColor) $('shell-color').value = me.color;
     }
+    if (!$('shell-shape').disabled) $('shell-shape').value = me.shape ?? 'normal';
+    drawShellPreview();
     const count = state.players.filter(player => player.connected).length;
     const host = state.host === me.id;
     $('room-code').textContent = state.code;
@@ -399,7 +417,100 @@ function flower(x, y, id) {
 const snailSprites = new Map();
 const snailSpriteSize = 84;
 
-function paintSnail(color) {
+function paintSpecialShell(paint, color, shape) {
+  const ink = '#333a2b';
+  const light = '#f2e9bfbb';
+  paint.save();
+  paint.translate(-8, -2);
+  paint.fillStyle = color;
+  paint.strokeStyle = ink;
+  paint.lineWidth = 2;
+  paint.beginPath();
+  switch (shape) {
+    case 'star':
+      for (let point = 0; point < 10; point++) {
+        const angle = point * Math.PI / 5 - Math.PI / 2;
+        const radius = point % 2 ? 11 : 24;
+        paint.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
+      }
+      paint.closePath();
+      paint.fill();
+      paint.stroke();
+      ellipse(0, 0, 5, 5, light, 0, paint);
+      break;
+    case 'seashell':
+      paint.moveTo(0, 19);
+      paint.bezierCurveTo(-31, 4, -26, -16, -12, -16);
+      paint.bezierCurveTo(-7, -25, 7, -25, 12, -16);
+      paint.bezierCurveTo(26, -16, 31, 4, 0, 19);
+      paint.fill();
+      paint.stroke();
+      paint.strokeStyle = light;
+      for (const rib of [-14, -7, 0, 7, 14]) {
+        paint.beginPath();
+        paint.moveTo(rib, -11 - (14 - Math.abs(rib)) / 3);
+        paint.quadraticCurveTo(rib, 3, 0, 14);
+        paint.stroke();
+      }
+      break;
+    case 'tv':
+      paint.moveTo(-2, -15);
+      paint.lineTo(-10, -24);
+      paint.moveTo(-2, -15);
+      paint.lineTo(7, -24);
+      paint.stroke();
+      paint.beginPath();
+      paint.roundRect(-22, -15, 44, 34, 7);
+      paint.fill();
+      paint.stroke();
+      paint.beginPath();
+      paint.roundRect(-17, -10, 28, 24, 5);
+      paint.fillStyle = ink;
+      paint.fill();
+      ellipse(16, 1, 2, 2, light, 0, paint);
+      ellipse(16, 8, 2, 2, light, 0, paint);
+      break;
+    case 'sponge':
+      paint.moveTo(-23, -10);
+      paint.bezierCurveTo(-21, -25, -5, -12, 4, -21);
+      paint.bezierCurveTo(21, -26, 16, -11, 23, -2);
+      paint.bezierCurveTo(27, 8, 11, 22, -6, 19);
+      paint.bezierCurveTo(-26, 21, -18, 5, -23, -10);
+      paint.fill();
+      paint.stroke();
+      for (const [x, y, radius] of [[-13,-8,3],[-9,9,4],[2,-10,2],[12,3,4],[1,11,2]]) {
+        ellipse(x, y, radius, radius * .7, '#333a2b66', .3, paint);
+      }
+      break;
+    case 'frog':
+      ellipse(-12, -12, 10, 10, color, 0, paint);
+      ellipse(12, -12, 10, 10, color, 0, paint);
+      ellipse(0, 3, 24, 17, color, 0, paint);
+      for (const side of [-1, 1]) {
+        ellipse(side * 12, -13, 5, 5, '#fff3d4', 0, paint);
+        ellipse(side * 12, -13, 2.4, 3, ink, 0, paint);
+      }
+      paint.beginPath();
+      paint.moveTo(-8, 5);
+      paint.quadraticCurveTo(0, 12, 8, 5);
+      paint.stroke();
+      break;
+    case 'mushroom':
+      ellipse(0, 9, 8, 13, '#f2e9bf', 0, paint);
+      paint.beginPath();
+      paint.fillStyle = color;
+      paint.moveTo(-24, 0);
+      paint.bezierCurveTo(-18, -29, 18, -29, 24, 0);
+      paint.quadraticCurveTo(0, 9, -24, 0);
+      paint.fill();
+      paint.stroke();
+      for (const [x, y, radius] of [[-12,-6,3],[2,-13,4],[12,-5,2.5]]) ellipse(x, y, radius, radius, light, 0, paint);
+      break;
+  }
+  paint.restore();
+}
+
+function paintSnail(color, shape) {
   const sprite = document.createElement('canvas');
   sprite.width = sprite.height = snailSpriteSize * 3;
   const paint = sprite.getContext('2d');
@@ -429,6 +540,11 @@ function paintSnail(color) {
   }
   ellipse(32, 0, .9, 2, '#66683b', 0, paint);
 
+  if (shape !== 'normal') {
+    paintSpecialShell(paint, color, shape);
+    return sprite;
+  }
+
   ellipse(-8, -2, 22, 21, color, -.2, paint);
   ellipse(-8, -2, 22, 21, '#48503286', -.2, paint);
   paint.beginPath();
@@ -449,17 +565,34 @@ function paintSnail(color) {
   return sprite;
 }
 
-function snail(x, y, angle, color, protectedShell) {
-  if (!snailSprites.has(color)) {
+function shellSprite(color, shape) {
+  const key = `${color}:${shape}`;
+  if (!snailSprites.has(key)) {
     if (snailSprites.size >= 16) snailSprites.delete(snailSprites.keys().next().value);
-    snailSprites.set(color, paintSnail(color));
+    snailSprites.set(key, paintSnail(color, shape));
   }
+  return snailSprites.get(key);
+}
+
+function drawShellPreview() {
+  const preview = $('shell-preview');
+  const color = $('shell-color').value;
+  const shape = $('shell-shape').value;
+  const key = `${color}:${shape}`;
+  if (preview.dataset.shell === key) return;
+  preview.dataset.shell = key;
+  const paint = preview.getContext('2d');
+  paint.clearRect(0, 0, preview.width, preview.height);
+  paint.drawImage(shellSprite(color, shape), 13, -19, 142, 142);
+}
+
+function snail(x, y, angle, color, protectedShell, shape = 'normal') {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
   if (protectedShell) ellipse(0, 0, 37, 28, '#d8ff6745');
   const offset = -snailSpriteSize / 2;
-  ctx.drawImage(snailSprites.get(color), offset, offset, snailSpriteSize, snailSpriteSize);
+  ctx.drawImage(shellSprite(color, shape), offset, offset, snailSpriteSize, snailSpriteSize);
   ctx.restore();
 }
 
@@ -587,7 +720,7 @@ function draw(time) {
   for (const player of state.players) {
     const { x, y, angle } = poses.get(player.id);
     ctx.globalAlpha = player.survived === false || !player.connected ? .45 : 1;
-    snail(x, y, angle, player.color, BigInt(player.defense) >= BigInt(state.damage));
+    snail(x, y, angle, player.color, BigInt(player.defense) >= BigInt(state.damage), player.shape);
     ctx.font = '700 14px system-ui';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f4f8eb';

@@ -1,4 +1,4 @@
-import { advance, alphabet, beginRound, colors, randomIndex, setShellColor, snapshot, turnPlayer } from './rules.js';
+import { advance, alphabet, beginRound, colors, randomIndex, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
 
 const expiry = 60 * 60 * 1000;
 const codePattern = /^[A-HJ-NP-Z2-9]{6}$/;
@@ -80,6 +80,9 @@ function applyAction(action, room, data, name, now) {
       if (room.phase === 'play' && data.round === room.round && turnPlayer(player, data.x, data.y)) changed = true;
       return { changed, response: json(snapshot(room, now, connected)) };
     }
+    case 'shape':
+      if (!setShellShape(room, player, data.shape)) return { response: error('Tria una forma vàlida mentre siguis a la sala.', 400) };
+      break;
     case 'color':
       if (!setShellColor(room, player, data.color)) return { response: error('Tria un color vàlid mentre siguis a la sala.', 400) };
       break;

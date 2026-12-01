@@ -19,6 +19,14 @@ export function setShellColor(room, player, color) {
   return true;
 }
 
+const shellShapes = new Set(['normal', 'star', 'seashell', 'tv', 'sponge', 'frog', 'mushroom']);
+
+export function setShellShape(room, player, shape) {
+  if (room.phase !== 'lobby' || !shellShapes.has(shape)) return false;
+  player.shape = shape;
+  return true;
+}
+
 export function randomIndex(limit) {
   return Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * limit);
 }
@@ -51,7 +59,7 @@ export function snapshot(room, now, connected) {
       const moving = room.phase === 'play' && online;
       const { id, name, color, x, y, angle, flowers, coins, survived, life } = player;
       return {
-        id, name, color, x, y, angle, coins, survived, life: life.toString(),
+        id, name, color, shape: player.shape ?? 'normal', x, y, angle, coins, survived, life: life.toString(),
         vx: moving ? player.vx : 0, vy: moving ? player.vy : 0,
         defense: (BigInt(flowers) * room.value).toString(), connected: online,
       };
