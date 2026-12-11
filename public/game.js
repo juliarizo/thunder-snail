@@ -412,6 +412,94 @@ function hash2(x, y) {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
+// Barreja un color #rrggbb cap al blanc (amount > 0) o cap al negre (< 0).
+function shade(hex, amount, alpha = 1) {
+  const value = parseInt(hex.slice(1), 16);
+  const target = amount >= 0 ? 255 : 0;
+  const channels = [16, 8, 0].map(shift => {
+    const channel = value >> shift & 255;
+    return Math.round(channel + (target - channel) * Math.abs(amount));
+  });
+  return `rgba(${channels.join(',')},${alpha})`;
+}
+
+// Rotllo de llana: esfera amb fils enrotllats que la travessen en diagonal,
+// fibres curtes i un vorell suau. Es fa servir com a closca del cargol.
+function yarnBall(paint, x, y, radius, color, seed = 0) {
+  paint.save();
+  paint.translate(x, y);
+  const base = paint.createRadialGradient(-radius * .35, -radius * .4, radius * .15, 0, 0, radius * 1.15);
+  base.addColorStop(0, shade(color, .45));
+  base.addColorStop(.55, color);
+  base.addColorStop(1, shade(color, -.22));
+  paint.beginPath();
+  paint.arc(0, 0, radius, 0, Math.PI * 2);
+  paint.fillStyle = base;
+  paint.fill();
+  paint.clip();
+  paint.lineCap = 'round';
+  const wrapAngle = (seed % 628) / 100;
+  for (const [angle, widthFactor, alpha] of [[wrapAngle, .24, .55], [wrapAngle + 1.9, .15, .35]]) {
+    paint.save();
+    paint.rotate(angle);
+    for (let strand = -3; strand <= 3; strand++) {
+      paint.beginPath();
+      paint.moveTo(-radius - 3, strand * radius * .38);
+      paint.quadraticCurveTo(0, strand * radius * .38 + radius * .48, radius + 3, strand * radius * .38 - radius * .12);
+      paint.strokeStyle = shade(color, strand % 2 ? .34 : -.22, alpha);
+      paint.lineWidth = radius * widthFactor;
+      paint.stroke();
+    }
+    paint.restore();
+  }
+  for (let i = 0; i < 26; i++) {
+    const angle = i * 2.39996;
+    const dist = radius * Math.sqrt((i + .5) / 26);
+    const px = Math.cos(angle) * dist;
+    const py = Math.sin(angle) * dist;
+    paint.beginPath();
+    paint.moveTo(px, py);
+    paint.lineTo(px + Math.cos(angle + 1) * 4, py + Math.sin(angle + 1) * 4);
+    paint.strokeStyle = i % 2 ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.14)';
+    paint.lineWidth = 1.1;
+    paint.stroke();
+  }
+  paint.restore();
+
+  paint.save();
+  paint.translate(x, y);
+  paint.beginPath();
+  paint.arc(0, 0, radius - .7, 0, Math.PI * 2);
+  paint.strokeStyle = shade(color, -.38, .55);
+  paint.lineWidth = 1.4;
+  paint.stroke();
+  ellipse(-radius * .34, -radius * .42, radius * .3, radius * .18, 'rgba(255,255,255,.28)', -.6, paint);
+  paint.restore();
+}
+
+// Fil solt que s'arrossega darrere la closca, com si el cargol es desfilés.
+function yarnTrail(paint, color) {
+  const path = () => {
+    paint.beginPath();
+    paint.moveTo(-22, 10);
+    paint.bezierCurveTo(-30, 17, -34, 11, -37, 15);
+    paint.quadraticCurveTo(-40, 19, -36, 21);
+  };
+  paint.save();
+  paint.lineCap = 'round';
+  path();
+  paint.strokeStyle = shade(color, -.08, .95);
+  paint.lineWidth = 3;
+  paint.stroke();
+  path();
+  paint.setLineDash([4, 3]);
+  paint.strokeStyle = shade(color, .42, .8);
+  paint.lineWidth = 1.4;
+  paint.stroke();
+  paint.setLineDash([]);
+  paint.restore();
+}
+
 // Flors prerenderitzades com a sprites (4 variants). Es dibuixen amb
 // drawImage amb rotació i escala lleugerament variables segons l'id,
 // perquè cada flor del mapa sembli única sense cost per frame.
@@ -425,27 +513,31 @@ const flowerVariants = [
 const flowerSprites = [];
 
 function paintPetal(paint, angle, length, width, variant) {
+  // Pètal com un bucle de fil de llana: farcit clar vorejat amb un fil gruixut
+  // del color principal i una nervadura trenada discontinua al centre.
   paint.save();
   paint.rotate(angle);
-  const gradient = paint.createLinearGradient(2, 0, length, 0);
-  gradient.addColorStop(0, variant.deep);
-  gradient.addColorStop(.55, variant.mid);
-  gradient.addColorStop(1, variant.light);
+  paint.lineCap = 'round';
   paint.beginPath();
   paint.moveTo(2, 0);
   paint.bezierCurveTo(length * .35, -width, length * .8, -width * .72, length, 0);
   paint.bezierCurveTo(length * .8, width * .72, length * .35, width, 2, 0);
-  paint.fillStyle = gradient;
+  paint.closePath();
+  paint.globalAlpha = .92;
+  paint.fillStyle = variant.light;
   paint.fill();
-  paint.strokeStyle = variant.deep + '59';
-  paint.lineWidth = 1;
+  paint.globalAlpha = 1;
+  paint.strokeStyle = variant.mid;
+  paint.lineWidth = 4.2;
   paint.stroke();
   paint.beginPath();
   paint.moveTo(4, 0);
-  paint.quadraticCurveTo(length * .5, -width * .12, length * .82, 0);
-  paint.strokeStyle = '#ffffff73';
-  paint.lineWidth = 1.3;
+  paint.quadraticCurveTo(length * .5, -width * .1, length * .8, 0);
+  paint.setLineDash([3, 2.2]);
+  paint.strokeStyle = variant.deep + '80';
+  paint.lineWidth = 1.5;
   paint.stroke();
+  paint.setLineDash([]);
   paint.restore();
 }
 
@@ -464,9 +556,11 @@ function paintLeaf(paint, angle, length, width) {
   paint.beginPath();
   paint.moveTo(2, 0);
   paint.lineTo(length * .88, 0);
-  paint.strokeStyle = '#20491f73';
-  paint.lineWidth = 1;
+  paint.setLineDash([3, 2.5]);
+  paint.strokeStyle = '#f3e5c3b3';
+  paint.lineWidth = 1.2;
   paint.stroke();
+  paint.setLineDash([]);
   paint.restore();
 }
 
@@ -507,14 +601,22 @@ function flowerSprite(index) {
   paint.arc(0, 0, 6.6, 0, Math.PI * 2);
   paint.fillStyle = center;
   paint.fill();
-  paint.fillStyle = variant.pollen;
-  for (let dot = 0; dot < 9; dot++) {
-    const angle = dot * Math.PI * 2 / 9 + index;
-    paint.beginPath();
-    paint.arc(Math.cos(angle) * 4.1, Math.sin(angle) * 4.1, 1.05, 0, Math.PI * 2);
-    paint.fill();
-  }
   ellipse(-2, -2.4, 2.2, 1.3, '#ffffffa6', -.6, paint);
+  // Centre com un botó cosit: una creu de fil i el vorell clar.
+  paint.lineCap = 'round';
+  paint.strokeStyle = variant.center[2];
+  paint.lineWidth = 1.7;
+  for (const [x1, y1, x2, y2] of [[-3.3, -3.3, 3.3, 3.3], [-3.3, 3.3, 3.3, -3.3]]) {
+    paint.beginPath();
+    paint.moveTo(x1, y1);
+    paint.lineTo(x2, y2);
+    paint.stroke();
+  }
+  paint.beginPath();
+  paint.arc(0, 0, 6.1, 0, Math.PI * 2);
+  paint.strokeStyle = variant.center[0] + 'cc';
+  paint.lineWidth = 1.3;
+  paint.stroke();
 
   // Una goteta de rosada sobre un pètal.
   const dewAngle = index * 1.3 + .8;
@@ -540,94 +642,272 @@ const snailSprites = new Map();
 const snailSpriteSize = 84;
 
 function paintSpecialShell(paint, color, shape) {
-  const ink = '#333a2b';
-  const light = '#f2e9bfbb';
+  // Closques especials com a aplicacions de feltre cosides: silueta
+  // arrodonida amb degradat de llana, ombra i llum suaus retallats a la
+  // silueta, i una costura discontinua interior que uneix tot el conjunt.
+  const ink = '#4a3421';
+  const cream = '#f6ead2';
+  const felt = paint.createLinearGradient(-22, -24, 20, 22);
+  felt.addColorStop(0, shade(color, .34));
+  felt.addColorStop(.55, color);
+  felt.addColorStop(1, shade(color, -.16));
   paint.save();
   paint.translate(-8, -2);
-  paint.fillStyle = color;
-  paint.strokeStyle = ink;
-  paint.lineWidth = 2;
-  paint.beginPath();
+  paint.lineJoin = 'round';
+  paint.lineCap = 'round';
+
+  const roundedPath = points => {
+    const path = new Path2D();
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const [sx, sy] = mid(points.at(-1), points[0]);
+    path.moveTo(sx, sy);
+    points.forEach((point, i) => {
+      const [mx, my] = mid(point, points[(i + 1) % points.length]);
+      path.quadraticCurveTo(point[0], point[1], mx, my);
+    });
+    path.closePath();
+    return path;
+  };
+  const starPath = scale => roundedPath(Array.from({ length: 10 }, (_, i) => {
+    const angle = i * Math.PI / 5 - Math.PI / 2;
+    const radius = (i % 2 ? 11 : 23.5) * scale;
+    return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+  }));
+  const blobPath = scale => roundedPath(Array.from({ length: 10 }, (_, i) => {
+    const angle = i / 10 * Math.PI * 2 + .18;
+    const jitter = [0, -2, 1.5, -1, 2, -1.5, 1, 0, -2, 1.5][i] * scale;
+    return [Math.cos(angle) * (23 + jitter) * scale, Math.sin(angle) * (18 + jitter * .7) * scale];
+  }));
+  const shellPath = () => {
+    const path = new Path2D();
+    path.moveTo(0, 19);
+    path.bezierCurveTo(-10, 14, -20, 10, -22, 0);
+    path.bezierCurveTo(-23, -6, -21, -11, -17, -12);
+    for (let i = 0; i < 4; i++) path.quadraticCurveTo(-17 + i * 8.5 + 4.25, -19, -17 + (i + 1) * 8.5, -12);
+    path.bezierCurveTo(21, -11, 23, -6, 22, 0);
+    path.bezierCurveTo(20, 10, 10, 14, 0, 19);
+    path.closePath();
+    return path;
+  };
+  const capPath = () => {
+    const path = new Path2D();
+    path.moveTo(-24, 4);
+    path.bezierCurveTo(-20, -14, -10, -20, 0, -20);
+    path.bezierCurveTo(10, -20, 20, -14, 24, 4);
+    path.quadraticCurveTo(12, 9, 0, 9);
+    path.quadraticCurveTo(-12, 9, -24, 4);
+    path.closePath();
+    return path;
+  };
+  const feltShape = (path, details) => {
+    paint.fillStyle = felt;
+    paint.strokeStyle = ink;
+    paint.lineWidth = 2.6;
+    paint.fill(path);
+    paint.stroke(path);
+    paint.save();
+    paint.clip(path);
+    ellipse(-11, -13, 15, 8, 'rgba(255,255,255,.18)', -.5, paint);
+    ellipse(0, 19, 24, 10, 'rgba(0,0,0,.13)', 0, paint);
+    details?.();
+    paint.restore();
+  };
+  const stitch = (path, scale = .84, cx = 0, cy = 0) => {
+    paint.save();
+    paint.translate(cx, cy);
+    paint.scale(scale, scale);
+    paint.translate(-cx, -cy);
+    paint.setLineDash([5, 4]);
+    paint.strokeStyle = 'rgba(255,244,214,.9)';
+    paint.lineWidth = 1.9;
+    paint.stroke(path);
+    paint.setLineDash([]);
+    paint.restore();
+  };
+  const button = (x, y, r) => {
+    ellipse(x, y, r, r, cream, 0, paint);
+    paint.beginPath();
+    paint.arc(x, y, r - .7, 0, Math.PI * 2);
+    paint.strokeStyle = ink;
+    paint.lineWidth = 1.6;
+    paint.stroke();
+    paint.lineWidth = 1.4;
+    for (const [x1, y1, x2, y2] of [[-1, -1, 1, 1], [-1, 1, 1, -1]]) {
+      paint.beginPath();
+      paint.moveTo(x + x1 * r * .45, y + y1 * r * .45);
+      paint.lineTo(x + x2 * r * .45, y + y2 * r * .45);
+      paint.stroke();
+    }
+  };
+
   switch (shape) {
-    case 'star':
-      for (let point = 0; point < 10; point++) {
-        const angle = point * Math.PI / 5 - Math.PI / 2;
-        const radius = point % 2 ? 11 : 24;
-        paint.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
-      }
-      paint.closePath();
-      paint.fill();
-      paint.stroke();
-      ellipse(0, 0, 5, 5, light, 0, paint);
+    case 'star': {
+      const path = starPath(1);
+      feltShape(path, () => button(0, 0, 6));
+      stitch(starPath(1), .68);
       break;
-    case 'seashell':
-      paint.moveTo(0, 19);
-      paint.bezierCurveTo(-31, 4, -26, -16, -12, -16);
-      paint.bezierCurveTo(-7, -25, 7, -25, 12, -16);
-      paint.bezierCurveTo(26, -16, 31, 4, 0, 19);
-      paint.fill();
-      paint.stroke();
-      paint.strokeStyle = light;
-      for (const rib of [-14, -7, 0, 7, 14]) {
+    }
+    case 'seashell': {
+      const path = shellPath();
+      feltShape(path, () => {
+        for (const [ex, ey] of [[-18, -8], [-12, -14], [-4, -16], [4, -16], [12, -14], [18, -8]]) {
+          paint.beginPath();
+          paint.moveTo(0, 15);
+          paint.quadraticCurveTo(ex * .45, 2, ex, ey);
+          paint.strokeStyle = shade(color, -.28, .6);
+          paint.lineWidth = 2.3;
+          paint.stroke();
+          paint.beginPath();
+          paint.moveTo(-1, 15);
+          paint.quadraticCurveTo(ex * .45 - 1, 2, ex - 1, ey);
+          paint.strokeStyle = 'rgba(255,244,214,.4)';
+          paint.lineWidth = 1;
+          paint.stroke();
+        }
+        ellipse(0, 15, 6, 4, shade(color, -.25), 0, paint);
+      });
+      stitch(path, .82, 0, 2);
+      break;
+    }
+    case 'tv': {
+      paint.strokeStyle = ink;
+      paint.lineWidth = 3;
+      for (const [tx, ty] of [[-14, -24], [8, -24]]) {
         paint.beginPath();
-        paint.moveTo(rib, -11 - (14 - Math.abs(rib)) / 3);
-        paint.quadraticCurveTo(rib, 3, 0, 14);
+        paint.moveTo(0, -13);
+        paint.lineTo(tx, ty);
         paint.stroke();
+        ellipse(tx, ty, 3.4, 3.4, cream, 0, paint);
+        paint.beginPath();
+        paint.arc(tx, ty, 2.1, 0, Math.PI * 2);
+        paint.strokeStyle = ink;
+        paint.lineWidth = 1.2;
+        paint.stroke();
+        paint.strokeStyle = ink;
+        paint.lineWidth = 3;
       }
-      break;
-    case 'tv':
-      paint.moveTo(-2, -15);
-      paint.lineTo(-10, -24);
-      paint.moveTo(-2, -15);
-      paint.lineTo(7, -24);
-      paint.stroke();
-      paint.beginPath();
-      paint.roundRect(-22, -15, 44, 34, 7);
-      paint.fill();
-      paint.stroke();
-      paint.beginPath();
-      paint.roundRect(-17, -10, 28, 24, 5);
-      paint.fillStyle = ink;
-      paint.fill();
-      ellipse(16, 1, 2, 2, light, 0, paint);
-      ellipse(16, 8, 2, 2, light, 0, paint);
-      break;
-    case 'sponge':
-      paint.moveTo(-23, -10);
-      paint.bezierCurveTo(-21, -25, -5, -12, 4, -21);
-      paint.bezierCurveTo(21, -26, 16, -11, 23, -2);
-      paint.bezierCurveTo(27, 8, 11, 22, -6, 19);
-      paint.bezierCurveTo(-26, 21, -18, 5, -23, -10);
-      paint.fill();
-      paint.stroke();
-      for (const [x, y, radius] of [[-13,-8,3],[-9,9,4],[2,-10,2],[12,3,4],[1,11,2]]) {
-        ellipse(x, y, radius, radius * .7, '#333a2b66', .3, paint);
+      for (const fx of [-16, 7]) {
+        paint.beginPath();
+        paint.roundRect(fx, 15, 9, 7, 3);
+        paint.fillStyle = ink;
+        paint.fill();
       }
+      const body = new Path2D();
+      body.roundRect(-22, -14, 44, 33, 9);
+      feltShape(body, () => {
+        paint.beginPath();
+        paint.roundRect(-16, -8, 26, 21, 7);
+        paint.fillStyle = '#2e2620';
+        paint.fill();
+        paint.beginPath();
+        paint.moveTo(-12, -6);
+        paint.lineTo(-3, -6);
+        paint.lineTo(-9, 10);
+        paint.lineTo(-14, 10);
+        paint.closePath();
+        paint.fillStyle = 'rgba(255,255,255,.16)';
+        paint.fill();
+        ellipse(-4, -2, 2, 1.4, 'rgba(255,255,255,.35)', -.5, paint);
+        for (const by of [-3, 4]) {
+          ellipse(14.5, by, 2.7, 2.7, cream, 0, paint);
+          ellipse(14.5, by, .9, .9, ink, 0, paint);
+        }
+        paint.strokeStyle = 'rgba(246,234,210,.75)';
+        paint.lineWidth = 1.6;
+        for (const sy of [10, 14]) {
+          paint.beginPath();
+          paint.moveTo(12, sy);
+          paint.lineTo(18, sy);
+          paint.stroke();
+        }
+      });
+      const inset = new Path2D();
+      inset.roundRect(-18.5, -10.5, 37, 26, 7);
+      stitch(inset, 1);
       break;
-    case 'frog':
-      ellipse(-12, -12, 10, 10, color, 0, paint);
-      ellipse(12, -12, 10, 10, color, 0, paint);
-      ellipse(0, 3, 24, 17, color, 0, paint);
-      for (const side of [-1, 1]) {
-        ellipse(side * 12, -13, 5, 5, '#fff3d4', 0, paint);
-        ellipse(side * 12, -13, 2.4, 3, ink, 0, paint);
-      }
+    }
+    case 'sponge': {
+      const path = blobPath(1);
+      feltShape(path, () => {
+        for (const [x, y, r] of [[-13, -7, 4.6], [-4, 7, 3.4], [3, -10, 3], [11, -2, 4.2], [-11, 9, 2.8], [6, 10, 2.4], [14, 8, 2]]) {
+          ellipse(x, y, r, r * .78, shade(color, -.3, .55), .3, paint);
+          ellipse(x - r * .25, y - r * .25, r * .42, r * .34, shade(color, -.45, .6), .3, paint);
+        }
+      });
+      stitch(path, .85);
+      break;
+    }
+    case 'frog': {
+      // Contorn únic: cap ample amb dues protuberàncies per als ulls.
+      const path = roundedPath([
+        [-11, -19], [-4, -15], [0, -12], [4, -15],
+        [11, -19], [18, -16], [22, -8], [23, 2], [20, 11], [12, 18],
+        [0, 20], [-12, 18], [-20, 11], [-23, 2], [-22, -8], [-18, -16],
+      ]);
+      feltShape(path, () => {
+        for (const side of [-1, 1]) {
+          ellipse(side * 11, -11, 5.4, 5.4, '#fff6dd', 0, paint);
+          paint.beginPath();
+          paint.arc(side * 11, -11, 5, 0, Math.PI * 2);
+          paint.strokeStyle = ink;
+          paint.lineWidth = 1.5;
+          paint.stroke();
+          ellipse(side * 11, -12, 2.7, 2.7, ink, 0, paint);
+          ellipse(side * 11 - 1, -13.2, 1, 1, '#ffffff', 0, paint);
+          ellipse(side * 15, 4, 3.8, 2.3, 'rgba(232,154,122,.55)', .2, paint);
+        }
+        ellipse(-3, 1, 1, 1.4, 'rgba(74,52,33,.65)', 0, paint);
+        ellipse(3, 1, 1, 1.4, 'rgba(74,52,33,.65)', 0, paint);
+        paint.beginPath();
+        paint.moveTo(-9, 6);
+        paint.quadraticCurveTo(0, 12.5, 9, 6);
+        paint.strokeStyle = ink;
+        paint.lineWidth = 2;
+        paint.stroke();
+      });
+      // Costura només a la part baixa de la cara, sense travessar els ulls.
+      const inset = new Path2D();
+      inset.ellipse(0, 2, 19, 15, 0, Math.PI * .15, Math.PI * .85);
+      stitch(inset, 1);
+      break;
+    }
+    case 'mushroom': {
+      const stalk = new Path2D();
+      stalk.moveTo(-8, 3);
+      stalk.lineTo(8, 3);
+      stalk.quadraticCurveTo(11, 13, 9, 20);
+      stalk.quadraticCurveTo(0, 23, -9, 20);
+      stalk.quadraticCurveTo(-11, 13, -8, 3);
+      stalk.closePath();
+      paint.fillStyle = cream;
+      paint.strokeStyle = ink;
+      paint.lineWidth = 2.6;
+      paint.fill(stalk);
+      paint.stroke(stalk);
+      paint.save();
+      paint.setLineDash([4, 3]);
+      paint.strokeStyle = '#b39b6b';
+      paint.lineWidth = 1.5;
       paint.beginPath();
-      paint.moveTo(-8, 5);
-      paint.quadraticCurveTo(0, 12, 8, 5);
+      paint.moveTo(0, 8);
+      paint.lineTo(0, 19);
       paint.stroke();
+      paint.restore();
+      const cap = capPath();
+      feltShape(cap, () => {
+        for (const [x, y, r] of [[-11, -7, 4.6], [3, -12, 5.4], [13, -4, 3.4], [-2, -2, 3]]) {
+          ellipse(x, y, r, r * .82, cream, .2, paint);
+        }
+        paint.beginPath();
+        paint.moveTo(-22, 3);
+        paint.quadraticCurveTo(0, 11, 22, 3);
+        paint.strokeStyle = shade(color, -.32, .7);
+        paint.lineWidth = 2.2;
+        paint.stroke();
+      });
+      stitch(cap, .84, 0, 1);
       break;
-    case 'mushroom':
-      ellipse(0, 9, 8, 13, '#f2e9bf', 0, paint);
-      paint.beginPath();
-      paint.fillStyle = color;
-      paint.moveTo(-24, 0);
-      paint.bezierCurveTo(-18, -29, 18, -29, 24, 0);
-      paint.quadraticCurveTo(0, 9, -24, 0);
-      paint.fill();
-      paint.stroke();
-      for (const [x, y, radius] of [[-12,-6,3],[2,-13,4],[12,-5,2.5]]) ellipse(x, y, radius, radius, light, 0, paint);
-      break;
+    }
   }
   paint.restore();
 }
@@ -638,8 +918,9 @@ function paintSnail(color, shape) {
   const paint = sprite.getContext('2d');
   paint.scale(3, 3);
   paint.translate(snailSpriteSize / 2, snailSpriteSize / 2);
-  const body = '#c9ca82';
-  ellipse(-1, 5, 33, 17, '#09120d80', 0, paint);
+  const body = '#e6d7b4';
+  ellipse(-1, 5, 33, 17, '#1d130980', 0, paint);
+  yarnTrail(paint, color);
 
   paint.beginPath();
   paint.moveTo(-33, 4);
@@ -649,6 +930,17 @@ function paintSnail(color, shape) {
   paint.bezierCurveTo(13, 19, -21, 12, -33, 4);
   paint.fillStyle = body;
   paint.fill();
+
+  // Costura de feltre vora la base del cos i galta rosada.
+  paint.beginPath();
+  paint.moveTo(-27, 9);
+  paint.quadraticCurveTo(0, 19, 26, 10);
+  paint.setLineDash([5, 4]);
+  paint.strokeStyle = '#b39b6b';
+  paint.lineWidth = 1.6;
+  paint.stroke();
+  paint.setLineDash([]);
+  ellipse(29, 4, 4, 2.5, '#e89a7a59', 0, paint);
 
   paint.strokeStyle = body;
   paint.lineWidth = 3.8;
@@ -664,26 +956,29 @@ function paintSnail(color, shape) {
 
   if (shape !== 'normal') {
     paintSpecialShell(paint, color, shape);
+    // Fibres de llana sobre les closques especials, com si fossin de feltre.
+    paint.save();
+    paint.translate(-8, -2);
+    paint.beginPath();
+    paint.ellipse(0, 0, 25, 22, 0, 0, Math.PI * 2);
+    paint.clip();
+    paint.lineCap = 'round';
+    for (let i = 0; i < 22; i++) {
+      const seed = hash2(i, 7);
+      const px = seed % 49 - 24;
+      const py = (seed >>> 8) % 43 - 21;
+      paint.beginPath();
+      paint.moveTo(px, py);
+      paint.lineTo(px + 4, py + 2);
+      paint.strokeStyle = i % 2 ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.12)';
+      paint.lineWidth = 1.1;
+      paint.stroke();
+    }
+    paint.restore();
     return sprite;
   }
 
-  ellipse(-8, -2, 22, 21, color, -.2, paint);
-  ellipse(-8, -2, 22, 21, '#48503286', -.2, paint);
-  paint.beginPath();
-  paint.moveTo(-24, -4);
-  paint.bezierCurveTo(-16, -12, -7, 9, 3, 6);
-  paint.bezierCurveTo(14, 3, 8, -13, -2, -13);
-  paint.bezierCurveTo(-11, -13, -10, -2, -3, -3);
-  paint.strokeStyle = '#f2e9bf9c';
-  paint.lineWidth = 3.6;
-  paint.stroke();
-  for (let i = 0; i < 44; i++) {
-    const grainX = (i * 43 % 39) - 27;
-    const grainY = (i * 31 % 37) - 20;
-    if (Math.hypot(grainX + 8, grainY + 2) < 20) {
-      ellipse(grainX, grainY, .35 + (i % 3) * .17, .45, '#fff3d436', i, paint);
-    }
-  }
+  yarnBall(paint, -8, -2, 21.5, color, 1);
   return sprite;
 }
 
@@ -712,24 +1007,44 @@ function snail(x, y, angle, color, protectedShell, shape = 'normal') {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  if (protectedShell) ellipse(0, 0, 37, 28, '#d8ff6745');
+  if (protectedShell) ellipse(0, 0, 37, 28, '#ffdf8a59');
   const offset = -snailSpriteSize / 2;
   ctx.drawImage(shellSprite(color, shape), offset, offset, snailSpriteSize, snailSpriteSize);
   ctx.restore();
 }
 
 function ground(left, top, width, height, surface = ctx) {
-  // Base en degradat diagonal: el prat no és un color pla.
+  // La manta: base de llana verda en degradat diagonal amb puntades de punt.
   const base = surface.createLinearGradient(left, top, left + width, top + height);
-  base.addColorStop(0, '#223c25');
-  base.addColorStop(.5, '#1c3320');
-  base.addColorStop(1, '#263f27');
+  base.addColorStop(0, '#2e4a2c');
+  base.addColorStop(.5, '#243d24');
+  base.addColorStop(1, '#334f2e');
   surface.fillStyle = base;
   surface.fillRect(left, top, width, height);
 
+  surface.lineCap = 'round';
+  surface.lineJoin = 'round';
+  const stitchW = 18;
+  const stitchH = 20;
+  let rowIndex = Math.floor(top / stitchH);
+  for (let y = Math.floor(top / stitchH) * stitchH; y < top + height; y += stitchH, rowIndex++) {
+    const offset = rowIndex % 2 ? stitchW / 2 : 0;
+    for (let x = Math.floor(left / stitchW) * stitchW + offset; x < left + width; x += stitchW) {
+      for (const [dy, style] of [[1.5, 'rgba(0,0,0,.10)'], [0, 'rgba(255,255,255,.055)']]) {
+        surface.beginPath();
+        surface.moveTo(x - 5, y + dy);
+        surface.lineTo(x, y + 5 + dy);
+        surface.lineTo(x + 5, y + dy);
+        surface.strokeStyle = style;
+        surface.lineWidth = 3.2;
+        surface.stroke();
+      }
+    }
+  }
+
   // Grans taques de vegetació amb vores difuses per donar-hi profunditat.
   const tile = 128;
-  const patches = ['30,56,34', '38,63,39', '26,47,31', '42,68,41'];
+  const patches = ['38,64,36', '48,72,40', '32,54,32', '54,78,44'];
   for (let y = Math.floor(top / tile); y * tile < top + height; y++) {
     for (let x = Math.floor(left / tile); x * tile < left + width; x++) {
       const seed = hash2(x, y);
@@ -752,8 +1067,8 @@ function ground(left, top, width, height, surface = ctx) {
     }
   }
 
-  // Detall fi: flocs d'herba i, de tant en tant, trèvol, pedretes,
-  // terra, rosada o una fulla caiguda. Tot determinista per cel·la.
+  // Detall fi: bucles d'herba de llana i, de tant en tant, trèvol de
+  // feltre, botons, un pegat cosit, rosada o una fulla caiguda.
   surface.lineCap = 'round';
   const bladeColors = ['#335433cc', '#3d6339cc', '#2a472ecc', '#4a7340cc'];
   for (let y = Math.floor(top / 64); y * 64 < top + height; y++) {
@@ -763,38 +1078,55 @@ function ground(left, top, width, height, surface = ctx) {
       const py = y * 64 + 12 + (seed >>> 8) % 42;
 
       if (seed % 4 !== 0) {
+        // Flocs d'herba com bucles de fil de llana verds.
         const blades = 3 + (seed % 2);
         for (let blade = 0; blade < blades; blade++) {
-          const offset = (blade - (blades - 1) / 2) * 3.5;
+          const offset = (blade - (blades - 1) / 2) * 4;
           const lean = ((seed >>> (3 + blade * 3)) % 7) - 3;
+          const tipY = py - 13 - ((seed >>> blade) % 7);
           surface.beginPath();
           surface.moveTo(px + offset, py);
-          surface.quadraticCurveTo(px + offset + lean, py - 9,
-            px + offset + lean * 2.6, py - 14 - ((seed >>> blade) % 7));
+          surface.quadraticCurveTo(px + offset + lean, tipY, px + offset + lean * 1.6 + 3, py);
           surface.strokeStyle = blade === 1 ? '#5d8a4ecc' : bladeColors[(seed >>> (6 + blade)) % 4];
-          surface.lineWidth = 2.2;
+          surface.lineWidth = 2.4;
           surface.stroke();
         }
       }
 
       const kind = seed % 10;
       if (kind === 0) {
-        // Trèvol
+        // Trèvol de feltre
         for (let leaf = 0; leaf < 3; leaf++) {
           const angle = leaf * Math.PI * 2 / 3 + seed % 3;
           ellipse(px + 14 + Math.cos(angle) * 4, py - 9 + Math.sin(angle) * 3, 4, 3.2,
             leaf % 2 ? '#3f6b3a' : '#4d7d45', angle, surface);
         }
+        ellipse(px + 14, py - 9, 1.2, 1.2, '#f3e5c3', 0, surface);
       } else if (kind === 1) {
-        // Pedretes
-        ellipse(px + 13, py - 9, 5, 3.5, '#788173', .4, surface);
-        ellipse(px + 19, py - 6, 3, 2.2, '#8f988a', -.3, surface);
-        ellipse(px + 12, py - 10.5, 1.8, 1, '#d7ddd0a6', -.5, surface);
-      } else if (kind === 2) {
-        // Terra descoberta
-        ellipse(px + 14, py - 10, 15, 9, '#3d352266', seed % 3, surface);
-        ellipse(px + 9, py - 12, 2, 1.4, '#57492e', 0, surface);
-        ellipse(px + 18, py - 8, 2.4, 1.6, '#57492e', 0, surface);
+        // Botons cosits a la manta
+        for (const [bx, by, br] of [[13, -9, 4.6], [20, -6, 3]]) {
+          ellipse(px + bx, py + by, br, br * .82, '#cbb590', .4, surface);
+          surface.beginPath();
+          surface.ellipse(px + bx, py + by, br - .8, br * .82 - .7, .4, 0, Math.PI * 2);
+          surface.strokeStyle = '#8a7350';
+          surface.lineWidth = 1.1;
+          surface.stroke();
+          for (const [hx, hy] of [[-1.4, -1], [1.4, -1], [-1.4, 1], [1.4, 1]]) {
+            ellipse(px + bx + hx, py + by + hy, .8, .8, '#5d4c33', 0, surface);
+          }
+        }
+      } else if (kind === 2 && (seed >>> 12) % 2 === 0) {
+        // Pegat de feltre marró amb costura discontinua
+        const cx = px + 14;
+        const cy = py - 10;
+        ellipse(cx, cy, 12, 7.5, '#6b513980', seed % 3, surface);
+        surface.beginPath();
+        surface.ellipse(cx, cy, 9.8, 5.6, seed % 3, 0, Math.PI * 2);
+        surface.setLineDash([4, 3]);
+        surface.strokeStyle = '#f3e5c3b3';
+        surface.lineWidth = 1.3;
+        surface.stroke();
+        surface.setLineDash([]);
       } else if (kind === 3) {
         // Rosada
         ellipse(px + 12, py - 12, 1.8, 1.2, '#dff3ff99', -.4, surface);
@@ -806,44 +1138,58 @@ function ground(left, top, width, height, surface = ctx) {
         surface.beginPath();
         surface.moveTo(px + 13 - Math.cos(angle) * 6, py - 10 - Math.sin(angle) * 6);
         surface.lineTo(px + 13 + Math.cos(angle) * 6, py - 10 + Math.sin(angle) * 6);
-        surface.strokeStyle = '#4d6636a6';
-        surface.lineWidth = 1;
+        surface.setLineDash([3, 2.5]);
+        surface.strokeStyle = '#f3e5c3a6';
+        surface.lineWidth = 1.1;
         surface.stroke();
+        surface.setLineDash([]);
       }
     }
   }
 }
 
-function hedge(width, height, surface = ctx) {
-  // Tanca de bardissa que marca el límit jugable del mapa.
+function blanketEdge(width, height, surface = ctx) {
+  // Vora trenada de la manta que marca el límit jugable del mapa:
+  // banda mostassa, costures discontinues i nusos de llana periòdics.
   surface.save();
-  surface.strokeStyle = '#2b4c2e';
-  surface.lineWidth = 28;
+  surface.strokeStyle = '#7a5c33';
+  surface.lineWidth = 30;
   surface.strokeRect(0, 0, width, height);
-  surface.strokeStyle = '#375f37';
-  surface.lineWidth = 18;
+  surface.strokeStyle = '#c9a24a';
+  surface.lineWidth = 22;
   surface.strokeRect(0, 0, width, height);
 
-  const blob = (x, y, radius, seed) => {
-    ellipse(x, y, radius, radius * .82, seed % 2 ? '#2f552f' : '#274a29', seed % 3, surface);
-    ellipse(x - radius * .3, y - radius * .35, radius * .42, radius * .28, '#4a7a45cc', -.5, surface);
+  const knot = (x, y, radius, seed) => {
+    ellipse(x, y, radius, radius * .85, seed % 2 ? '#e8cf9a' : '#dcb566', seed % 3, surface);
+    surface.beginPath();
+    surface.moveTo(x - radius, y - radius * .2);
+    surface.quadraticCurveTo(x, y + radius * .5, x + radius, y - radius * .3);
+    surface.strokeStyle = '#8a6d3b';
+    surface.lineWidth = 1.6;
+    surface.stroke();
   };
-  for (let x = 14; x <= width; x += 30) {
-    blob(x, 7, 11 + hash2(x, 1) % 6, hash2(x, 2));
-    blob(x, height - 7, 11 + hash2(x, 3) % 6, hash2(x, 4));
+  for (let x = 24; x <= width; x += 44) {
+    knot(x, 9, 7, hash2(x, 1));
+    knot(x, height - 9, 7, hash2(x, 3));
   }
-  for (let y = 30; y < height; y += 30) {
-    blob(7, y, 11 + hash2(y, 5) % 6, hash2(y, 6));
-    blob(width - 7, y, 11 + hash2(y, 7) % 6, hash2(y, 8));
+  for (let y = 40; y < height; y += 44) {
+    knot(9, y, 7, hash2(y, 5));
+    knot(width - 9, y, 7, hash2(y, 7));
   }
-  blob(10, 10, 20, hash2(1, 1));
-  blob(width - 10, 10, 20, hash2(2, 2));
-  blob(10, height - 10, 20, hash2(3, 3));
-  blob(width - 10, height - 10, 20, hash2(4, 4));
+  knot(11, 11, 13, hash2(1, 1));
+  knot(width - 11, 11, 13, hash2(2, 2));
+  knot(11, height - 11, 13, hash2(3, 3));
+  knot(width - 11, height - 11, 13, hash2(4, 4));
 
-  surface.strokeStyle = '#77945a66';
+  surface.setLineDash([12, 9]);
+  surface.strokeStyle = '#f3e5c3cc';
   surface.lineWidth = 3;
-  surface.strokeRect(16, 16, width - 32, height - 32);
+  surface.strokeRect(21, 21, width - 42, height - 42);
+  surface.setLineDash([6, 7]);
+  surface.strokeStyle = 'rgba(255,255,255,.35)';
+  surface.lineWidth = 2;
+  surface.strokeRect(31, 31, width - 62, height - 62);
+  surface.setLineDash([]);
   surface.restore();
 }
 
@@ -944,7 +1290,7 @@ function draw(time) {
   const me = poses.get(session.id);
   const left = Math.max(0, Math.min(state.width - viewWidth, me.x - viewWidth / 2));
   const top = Math.max(0, Math.min(state.height - viewHeight, me.y - viewHeight / 2));
-  ctx.fillStyle = '#0e1811';
+  ctx.fillStyle = '#211712';
   ctx.fillRect(0, 0, viewWidth, viewHeight);
   ctx.save();
   ctx.translate(-left, -top);
@@ -959,7 +1305,7 @@ function draw(time) {
     ground(0, 0, state.width, state.height, paint);
   }
   ctx.drawImage(terrain, 0, 0, state.width, state.height);
-  hedge(state.width, state.height);
+  blanketEdge(state.width, state.height);
   for (const item of state.flowers) flower(item.x, item.y, item.id);
   for (const bolt of state.lightning ?? []) {
     ctx.save();
@@ -970,16 +1316,21 @@ function draw(time) {
     ctx.lineTo(-5, -4);
     ctx.lineTo(1, 3);
     ctx.lineTo(8, -3);
-    ctx.strokeStyle = '#78aaff30';
+    ctx.strokeStyle = '#e8b84b33';
     ctx.lineWidth = 28;
     ctx.lineCap = 'round';
     ctx.stroke();
-    ctx.strokeStyle = '#78aaff';
+    ctx.strokeStyle = '#f0c75e';
     ctx.lineWidth = 6;
     ctx.stroke();
-    ctx.strokeStyle = '#f2fbff';
+    ctx.strokeStyle = '#fff3d6';
     ctx.lineWidth = 2;
     ctx.stroke();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = '#b07d1e';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
   }
   for (const player of state.players) {
