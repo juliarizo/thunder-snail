@@ -10,6 +10,8 @@ const assets = new Map(Object.entries({
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/style.css': ['style.css', 'text/css; charset=utf-8'],
   '/game.js': ['game.js', 'text/javascript; charset=utf-8'],
+  '/assets.js': ['assets.js', 'text/javascript; charset=utf-8'],
+  '/wool-renderer.js': ['wool-renderer.js', 'text/javascript; charset=utf-8'],
 }));
 
 function broadcast(room, now = performance.now()) {
