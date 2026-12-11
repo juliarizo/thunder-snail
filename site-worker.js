@@ -20,7 +20,6 @@ function decode(value) {
   const room = JSON.parse(value);
   room.damage = BigInt(room.damage);
   room.value = BigInt(room.value);
-  for (const player of room.players) player.life = BigInt(player.life);
   return room;
 }
 
@@ -28,7 +27,7 @@ function addPlayer(room, name, now) {
   const player = {
     id: crypto.randomUUID(), token: crypto.randomUUID(), name, lastSeen: now,
     color: colors.find(color => !room.players.some(member => member.color === color)),
-    x: 0, y: 0, angle: 0, vx: 0, vy: 0, coins: 0, flowers: 0, life: 5n,
+    x: 0, y: 0, angle: 0, vx: 0, vy: 0, coins: 0, flowers: 0,
     survived: null,
   };
   room.players.push(player);

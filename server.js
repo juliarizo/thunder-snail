@@ -110,7 +110,7 @@ const server = createServer(async (request, response) => {
       const player = {
         id: randomUUID(), token: randomUUID(), name, room,
         color: colors.find(color => !room.players.some(member => member.color === color)),
-        x: 0, y: 0, angle: 0, vx: 0, vy: 0, coins: 0, flowers: 0, life: 5n,
+        x: 0, y: 0, angle: 0, vx: 0, vy: 0, coins: 0, flowers: 0,
         disconnected: performance.now(), survived: null,
       };
       room.players.push(player);

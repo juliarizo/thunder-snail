@@ -330,9 +330,8 @@ function renderState() {
   }
   $('round').textContent = `Ronda ${state.round}`;
   $('defense').textContent = `${me.defense} / ${state.damage}`;
-  $('life').textContent = me.life;
   $('coins').textContent = `${me.coins} / 10`;
-  if (state.phase === 'salt') $('storm-result').textContent = me.survived ? 'Closca protegida · +1 moneda' : `−${state.damage} de vida · 0 monedes`;
+  if (state.phase === 'salt') $('storm-result').textContent = me.survived ? 'Closca protegida · +1 moneda' : 'Defensa insuficient · Eliminat';
   people('scores', ranked, player => `${player.coins} 🪙`);
 }
 
@@ -730,6 +729,10 @@ function draw(time) {
     ctx.lineTo(-5, -4);
     ctx.lineTo(1, 3);
     ctx.lineTo(8, -3);
+    ctx.strokeStyle = '#78aaff30';
+    ctx.lineWidth = 28;
+    ctx.lineCap = 'round';
+    ctx.stroke();
     ctx.strokeStyle = '#78aaff';
     ctx.lineWidth = 6;
     ctx.stroke();

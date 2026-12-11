@@ -4,9 +4,11 @@ const speed = 265;
 const edge = 24;
 const pickupRadius = 48;
 const lightningSpeed = 640;
+const lightningHitRadius = 40;
 
 export function fireLightning(room, player, now, round) {
-  if (room.phase !== 'play' || now >= room.end || round !== room.round || now < (player.nextShot ?? 0)) return false;
+  if (room.phase !== 'play' || now >= room.end || round !== room.round || now < (player.nextShot ?? 0) || player.flowers < 1) return false;
+  player.flowers--;
   player.nextShot = now + 650;
   (room.lightning ??= []).push({
     owner: player.id, x: player.x, y: player.y,
@@ -49,7 +51,7 @@ export function point(inset) {
 
 export function beginRound(room, now) {
   room.round++;
-  room.damage = BigInt(5 + Math.floor((room.round - 1) * 3 / 4));
+  room.damage = BigInt(5 + room.round);
   room.value = 1n;
   const flowerCount = Math.max(Number(room.damage) * room.players.length, 62 - 2 * room.round);
   room.flowers = Array.from({ length: flowerCount }, (_, id) => ({ id, ...point(35) }));
@@ -58,7 +60,7 @@ export function beginRound(room, now) {
   room.elimination = false;
   room.lightning = [];
   for (const player of room.players) {
-    Object.assign(player, point(80), { flowers: 0, vx: 1, vy: 0, angle: 0, nextShot: 0, survived: null, life: room.damage });
+    Object.assign(player, point(80), { flowers: 0, vx: 1, vy: 0, angle: 0, nextShot: 0, survived: null });
   }
 }
 
@@ -71,9 +73,9 @@ export function snapshot(room, now, connected) {
     players: room.players.map(player => {
       const online = connected(player);
       const moving = room.phase === 'play' && online;
-      const { id, name, color, x, y, angle, flowers, coins, survived, life } = player;
+      const { id, name, color, x, y, angle, flowers, coins, survived } = player;
       return {
-        id, name, color, shape: player.shape ?? 'normal', x, y, angle, coins, survived, life: life.toString(),
+        id, name, color, shape: player.shape ?? 'normal', x, y, angle, coins, survived,
         vx: moving ? player.vx : 0, vy: moving ? player.vy : 0,
         defense: (BigInt(flowers) * room.value).toString(), connected: online,
       };
@@ -95,13 +97,13 @@ function moveLightning(room, seconds, starts) {
       const vx = dx - (player.x - start.x);
       const vy = dy - (player.y - start.y);
       const along = Math.max(0, Math.min(1, (rx * vx + ry * vy) / (vx * vx + vy * vy || 1)));
-      if (along < first && Math.hypot(rx - vx * along, ry - vy * along) <= 23) {
+      if (along < first && Math.hypot(rx - vx * along, ry - vy * along) <= lightningHitRadius) {
         target = player;
         first = along;
       }
     }
     if (target) {
-      target.flowers = Math.max(0, target.flowers - 1);
+      target.flowers = Math.max(0, target.flowers - 3);
       return false;
     }
     bolt.x += dx;
@@ -117,10 +119,7 @@ export function advance(room, now, seconds, connected) {
       for (const player of room.players) {
         player.survived = BigInt(player.flowers) * room.value >= room.damage;
         if (player.survived) player.coins++;
-        else {
-          player.life -= room.damage;
-          if (player.life <= 0n) room.elimination = true;
-        }
+        else room.elimination = true;
       }
       room.phase = 'salt';
       room.lightning = [];
