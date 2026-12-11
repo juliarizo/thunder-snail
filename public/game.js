@@ -2,7 +2,6 @@ const $ = id => document.getElementById(id);
 const canvas = $('field');
 const ctx = canvas.getContext('2d');
 const terrain = document.createElement('canvas');
-let wool;
 const up = { x: 0, y: -1 };
 const left = { x: -1, y: 0 };
 const down = { x: 0, y: 1 };
@@ -407,10 +406,6 @@ function ellipse(x, y, rx, ry, color, rotation = 0, surface = ctx) {
 }
 
 function flower(x, y, id) {
-  if (wool) {
-    ctx.drawImage(wool.flower(id), x - 17, y - 17, 34, 34);
-    return;
-  }
   const color = ['#ffba94', '#ec91b5', '#b1a0ff', '#f9dc88'][id % 4];
   ellipse(x, y + 5, 12, 7, '#09190ea0');
   ellipse(x - 5, y + 4, 7, 3, '#568a5a', .6);
@@ -577,7 +572,7 @@ function shellSprite(color, shape) {
   const key = `${color}:${shape}`;
   if (!snailSprites.has(key)) {
     if (snailSprites.size >= 16) snailSprites.delete(snailSprites.keys().next().value);
-    snailSprites.set(key, wool ? wool.snail(color, shape) : paintSnail(color, shape));
+    snailSprites.set(key, paintSnail(color, shape));
   }
   return snailSprites.get(key);
 }
@@ -718,9 +713,7 @@ function draw(time) {
   if (terrain.width !== state.width || terrain.height !== state.height) {
     terrain.width = state.width;
     terrain.height = state.height;
-    const paint = terrain.getContext('2d');
-    if (wool) paint.drawImage(wool.ground(terrain.width, terrain.height), 0, 0);
-    else ground(0, 0, terrain.width, terrain.height, paint);
+    ground(0, 0, terrain.width, terrain.height, terrain.getContext('2d'));
   }
   ctx.drawImage(terrain, 0, 0);
   ctx.strokeStyle = '#5d7c4e';
@@ -731,11 +724,6 @@ function draw(time) {
     ctx.save();
     ctx.translate(bolt.x, bolt.y);
     ctx.rotate(Math.atan2(bolt.vy, bolt.vx));
-    if (wool) {
-      ctx.drawImage(wool.bolt(), -22, -22, 44, 44);
-      ctx.restore();
-      continue;
-    }
     ctx.beginPath();
     ctx.moveTo(-14, 3);
     ctx.lineTo(-5, -4);
@@ -782,10 +770,3 @@ function draw(time) {
 
 requestAnimationFrame(draw);
 if (session) connect();
-import('./wool-renderer.js').then(({ createWoolRenderer }) => {
-  wool = createWoolRenderer();
-  snailSprites.clear();
-  terrain.width = 0;
-  delete $('shell-preview').dataset.shell;
-  if (state?.phase === 'lobby') drawShellPreview();
-}).catch(error => console.warn('S’utilitzen els gràfics 2D.', error));
