@@ -3,23 +3,69 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101712">
+  <meta name="theme-color" content="#211712">
   <title>Thunder Snail</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/game.js"></script>
 </head>
 <body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <filter id="wool-fuzz" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" result="noise"></feTurbulence>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.4"></feDisplacementMap>
+    </filter>
+    <filter id="wool-fuzz-sm" x="-10%" y="-20%" width="120%" height="150%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11" result="noise"></feTurbulence>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.1"></feDisplacementMap>
+    </filter>
+  </svg>
   <canvas id="field" aria-hidden="true"></canvas>
   <div class="shade" aria-hidden="true"></div>
   <header class="topbar">
-    <div class="brand"><span class="bolt" aria-hidden="true">ϟ</span> THUNDER<span class="brand-accent">SNAIL</span></div>
+    <div class="brand"><span class="bolt" aria-hidden="true">ϟ</span> <span class="fc1">T</span><span class="fc2">H</span><span class="fc3">U</span><span class="fc4">N</span><span class="fc5">D</span><span class="fc6">E</span><span class="fc7">R</span><span class="fc1">S</span><span class="fc2">N</span><span class="fc3">A</span><span class="fc4">I</span><span class="fc5">L</span></div>
     <span class="multiplayer"><i></i> Multijugador · 2–4</span>
   </header>
 
   <main>
     <section id="home" class="panel">
       <span class="mark" aria-hidden="true">ϟ</span>
-      <h1>THUNDER<br><em>SNAIL</em></h1>
+      <h1>
+        <svg class="title-yarn" viewBox="0 0 500 205" role="img" aria-label="Thunder Snail">
+          <defs>
+            <pattern id="satin" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+              <rect width="6" height="6" fill="transparent"></rect>
+              <rect width="1.1" height="6" fill="rgba(255,255,255,.07)"></rect>
+              <rect x="2.6" width="2.2" height="6" fill="rgba(46,29,14,.28)"></rect>
+            </pattern>
+          </defs>
+          <text class="title-back" x="250" y="88" text-anchor="middle">THUNDER</text>
+          <text class="title-back" x="250" y="182" text-anchor="middle">SNAIL</text>
+          <text class="title-main" x="250" y="88" text-anchor="middle"><tspan fill="#c97b4f">T</tspan><tspan fill="#8ba888">H</tspan><tspan fill="#d9a84e">U</tspan><tspan fill="#c48b7d">N</tspan><tspan fill="#758c5f">D</tspan><tspan fill="#b57e3a">E</tspan><tspan fill="#6d8a99">R</tspan></text>
+          <text class="title-main" x="250" y="182" text-anchor="middle"><tspan fill="#7d9b76">S</tspan><tspan fill="#c97b4f">N</tspan><tspan fill="#d9a84e">A</tspan><tspan fill="#c48b7d">I</tspan><tspan fill="#758c5f">L</tspan></text>
+          <text class="title-satin" x="250" y="88" text-anchor="middle">THUNDER</text>
+          <text class="title-satin" x="250" y="182" text-anchor="middle">SNAIL</text>
+          <text class="title-stitch" x="250" y="88" text-anchor="middle">THUNDER</text>
+          <text class="title-stitch" x="250" y="182" text-anchor="middle">SNAIL</text>
+          <g class="title-motif" transform="translate(190,58)">
+            <path d="M0,7 C-9,-2 -5,-10 0,-4 C5,-10 9,-2 0,7 Z"></path>
+          </g>
+          <g class="title-motif-star" transform="translate(321,60)">
+            <path d="M0,-10 L2.6,-3.4 L9.5,-3 L4.2,1.6 L5.9,8.2 L0,4.6 L-5.9,8.2 L-4.2,1.6 L-9.5,-3 L-2.6,-3.4 Z"></path>
+          </g>
+          <g class="title-motif-flower" transform="translate(439,58)">
+            <circle cx="0" cy="-6" r="3.6"></circle><circle cx="5.7" cy="-1.9" r="3.6"></circle><circle cx="3.5" cy="4.9" r="3.6"></circle><circle cx="-3.5" cy="4.9" r="3.6"></circle><circle cx="-5.7" cy="-1.9" r="3.6"></circle><circle class="flower-core" cx="0" cy="0" r="2.4"></circle>
+          </g>
+          <g class="title-motif-star" transform="translate(207,152) scale(.8)">
+            <path d="M0,-10 L2.6,-3.4 L9.5,-3 L4.2,1.6 L5.9,8.2 L0,4.6 L-5.9,8.2 L-4.2,1.6 L-9.5,-3 L-2.6,-3.4 Z"></path>
+          </g>
+          <g class="title-motif" transform="translate(355,150) scale(.85)">
+            <path d="M0,7 C-9,-2 -5,-10 0,-4 C5,-10 9,-2 0,7 Z"></path>
+          </g>
+        </svg>
+      </h1>
       <p>Recull flors, protegeix la closca i sobreviu a la pluja de sal.</p>
       <form id="entry" method="post">
         <label for="name">Nom del cargol</label>

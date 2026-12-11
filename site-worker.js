@@ -1,4 +1,4 @@
-import { advance, alphabet, beginRound, colors, fireLightning, randomIndex, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
+import { advance, alphabet, beginRound, colors, fireLightning, randomIndex, setMap, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
 
 const expiry = 60 * 60 * 1000;
 const codePattern = /^[A-HJ-NP-Z2-9]{6}$/;
@@ -37,7 +37,7 @@ function addPlayer(room, name, now) {
 async function create(db, name, now, practice) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = Array.from({ length: 6 }, () => alphabet[randomIndex(alphabet.length)]).join('');
-    const room = { code, practice, players: [], flowers: [], phase: 'lobby', round: 0, end: 0, damage: 5n, value: 1n, tick: now };
+    const room = { code, practice, players: [], flowers: [], phase: 'lobby', round: 0, end: 0, damage: 5n, value: 1n, tick: now, map: 'meadow' };
     const player = addPlayer(room, name, now);
     if (practice) beginRound(room, now);
     const result = await db.prepare('INSERT OR IGNORE INTO rooms (code, expires, state) VALUES (?, ?, ?)')
@@ -83,6 +83,9 @@ function applyAction(action, room, data, name, now) {
     }
     case 'shape':
       if (!setShellShape(room, player, data.shape)) return { response: error('Tria una forma vàlida mentre siguis a la sala.', 400) };
+      break;
+    case 'map':
+      if (!setMap(room, player, data.map)) return { response: error('Només l’amfitrió pot triar el mapa, i només a la sala d’espera.', 400) };
       break;
     case 'color':
       if (!setShellColor(room, player, data.color)) return { response: error('Tria un color vàlid mentre siguis a la sala.', 400) };

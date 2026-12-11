@@ -1982,6 +1982,36 @@ function updatePoses(time, seconds) {
   }
 }
 
+let yarnNamePattern;
+
+function yarnPatternForNames() {
+  if (yarnNamePattern) return yarnNamePattern;
+  const tile = document.createElement('canvas');
+  tile.width = tile.height = 10;
+  const paint = tile.getContext('2d');
+  paint.fillStyle = '#e6d7b4';
+  paint.fillRect(0, 0, 10, 10);
+  paint.lineCap = 'round';
+  paint.strokeStyle = '#bfa77e';
+  paint.lineWidth = 2.4;
+  for (let i = -10; i < 20; i += 5) {
+    paint.beginPath();
+    paint.moveTo(i, 10);
+    paint.lineTo(i + 10, 0);
+    paint.stroke();
+  }
+  paint.strokeStyle = 'rgba(74,52,21,.55)';
+  paint.lineWidth = 1;
+  for (let i = -10; i < 20; i += 5) {
+    paint.beginPath();
+    paint.moveTo(i + 1.6, 10);
+    paint.lineTo(i + 11.6, 0);
+    paint.stroke();
+  }
+  yarnNamePattern = ctx.createPattern(tile, 'repeat');
+  return yarnNamePattern;
+}
+
 function draw(time) {
   requestAnimationFrame(draw);
   const seconds = clamp((time - (lastFrame ?? time)) / 1000, 0, .05);
@@ -2064,10 +2094,15 @@ function draw(time) {
     const { x, y, angle } = poses.get(player.id);
     ctx.globalAlpha = player.survived === false || !player.connected ? .45 : 1;
     snail(x, y, angle, player.color, BigInt(player.defense) >= BigInt(state.damage), player.shape);
-    ctx.font = '700 14px system-ui';
+    ctx.font = '600 14px Fredoka, system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#f4f8eb';
+    ctx.fillStyle = yarnPatternForNames() || '#fff7e0';
+    ctx.shadowColor = 'rgba(60,35,10,.6)';
+    ctx.shadowBlur = 3;
+    ctx.shadowOffsetY = 1;
     ctx.fillText(player.name, x, y - 33);
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
   }
   ctx.restore();
   if (state.phase === 'salt') {
