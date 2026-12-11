@@ -2,7 +2,9 @@
 
 Joc web multijugador per a 2–4 persones. La interfície és en català i està feta amb HTML, CSS i JavaScript. Node.js sincronitza els moviments i les rondes entre els navegadors amb Server-Sent Events.
 
-## Executar el joc
+**[Juga a Thunder Snail a Render](https://thunder-snail.onrender.com/)**
+
+## Executar el joc en local
 
 Amb Node.js 20 o posterior, executa `npm start` i obre [localhost:3000](http://localhost:3000). El joc funciona sense instal·lar dependències. Per provar el multijugador al mateix ordinador, obre dues pestanyes i entra a la mateixa sala amb noms diferents.
 
