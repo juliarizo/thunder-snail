@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { advance, alphabet, beginRound, colors, fireLightning, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
+import { advance, alphabet, beginRound, colors, fireLightning, setMap, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
 import { performance } from 'node:perf_hooks';
 
 const rooms = new Map();
@@ -99,7 +99,7 @@ const server = createServer(async (request, response) => {
         do {
           code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
         } while (rooms.has(code));
-        room = { code, practice, players: [], flowers: [], phase: 'lobby', round: 0, end: 0, damage: 5n, value: 1n };
+        room = { code, practice, players: [], flowers: [], phase: 'lobby', round: 0, end: 0, damage: 5n, value: 1n, map: 'meadow' };
         rooms.set(code, room);
       } else {
         room = rooms.get(String(data.code).trim().toUpperCase());
@@ -129,6 +129,10 @@ const server = createServer(async (request, response) => {
         break;
       case '/api/shape':
         if (!setShellShape(room, player, data.shape)) return reply(response, 400, { error: 'Tria una forma vàlida mentre siguis a la sala.' });
+        broadcast(room);
+        break;
+      case '/api/map':
+        if (!setMap(room, player, data.map)) return reply(response, 400, { error: 'Només l’amfitrió pot triar el mapa, i només a la sala d’espera.' });
         broadcast(room);
         break;
       case '/api/color':

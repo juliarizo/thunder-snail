@@ -46,7 +46,9 @@ button{border:1.5px solid transparent;border-radius:999px;padding:10px 16px;min-
 .room-code strong{color:var(--lime);font:900 clamp(1.25rem,6vw,1.9rem) ui-monospace,monospace;letter-spacing:.14em}
 .shell-color{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;text-align:left}
 .shell-color input{width:62px;height:44px;padding:4px;cursor:pointer}
-.shell-shape select{margin-top:5px;padding:8px 12px;min-height:44px;max-width:100%;border:1.5px solid var(--line);border-radius:999px;background:#2a2018;color:inherit;font:inherit}
+.shell-shape select,#map-select{margin-top:5px;padding:8px 12px;min-height:44px;max-width:100%;border:1.5px solid var(--line);border-radius:999px;background:#2a2018;color:inherit;font:inherit}
+#map-select:disabled{opacity:.5}
+.map-desc{margin:0;text-align:right}
 #shell-preview{width:84px;height:52px;flex:none;border:2px dashed #c9a86a;border-radius:14px;background:#2a2018}
 .people{list-style:none;margin:10px 0 16px;padding:0;display:grid;gap:6px}
 .people li{display:flex;align-items:center;gap:9px;border:1.5px dashed #a98a5f;background:#2a2019;border-radius:14px;padding:9px 10px;text-align:left;min-width:0}

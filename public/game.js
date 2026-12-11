@@ -33,9 +33,11 @@ let deadline = 0;
 let receivedAt = 0;
 let networkLead = 0;
 let savingColor = false;
+let savingMap = false;
 let shownColor;
 let lastFrame;
 let viewWidth = 0;
+let terrainMap = '';
 let viewHeight = 0;
 let ratio = 1;
 let pendingInput = false;
@@ -240,6 +242,28 @@ $('shell-shape').onchange = async event => {
     control.disabled = false;
   }
 };
+const mapDescriptions = {
+  meadow: 'El prat obert de sempre: recull flors.',
+  house: 'Dins de casa: recull migalles entre els mobles.',
+  moon: 'Superfície lunar oberta: recull estrelles.',
+};
+$('map-select').onchange = async event => {
+  const control = event.currentTarget;
+  const map = control.value;
+  control.disabled = true;
+  savingMap = true;
+  $('map-desc').textContent = mapDescriptions[map] ?? '';
+  try {
+    await api('map', { map });
+  } catch (error) {
+    control.value = state?.map ?? 'meadow';
+    $('map-desc').textContent = mapDescriptions[control.value] ?? '';
+    notice(error.message);
+  } finally {
+    savingMap = false;
+    control.disabled = state?.host !== session?.id;
+  }
+};
 $('shell-color').onchange = async event => {
   const control = event.currentTarget;
   savingColor = control.disabled = true;
@@ -318,6 +342,11 @@ function renderState() {
     $('count').textContent = `${count}/4`;
     $('start').disabled = !host || count < 2;
     $('waiting').textContent = count < 2 ? 'Calen almenys dos jugadors.' : host ? 'Ja podeu començar.' : 'L’amfitrió iniciarà la partida.';
+    if (!savingMap) {
+      $('map-select').value = state.map ?? 'meadow';
+      $('map-select').disabled = !host;
+      $('map-desc').textContent = mapDescriptions[state.map ?? 'meadow'] ?? '';
+    }
     people('members', state.players, player => !player.connected ? 'Reconnectant…' : player.id === state.host ? 'Amfitrió' : 'Connectat');
     return;
   }
@@ -636,6 +665,155 @@ function flower(x, y, id) {
   ctx.scale(scale, scale);
   ctx.drawImage(flowerSprite(index), -flowerSize / 2, -flowerSize / 2, flowerSize, flowerSize);
   ctx.restore();
+}
+
+function roundedPolyPath(points) {
+  const path = new Path2D();
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const [sx, sy] = mid(points.at(-1), points[0]);
+  path.moveTo(sx, sy);
+  points.forEach((point, i) => {
+    const [mx, my] = mid(point, points[(i + 1) % points.length]);
+    path.quadraticCurveTo(point[0], point[1], mx, my);
+  });
+  path.closePath();
+  return path;
+}
+
+function starOutline(scale) {
+  return roundedPolyPath(Array.from({ length: 10 }, (_, i) => {
+    const angle = i * Math.PI / 5 - Math.PI / 2;
+    const radius = (i % 2 ? 8.5 : 17) * scale;
+    return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+  }));
+}
+
+const starVariants = [
+  { light: '#ffe98a', mid: '#f5c542', deep: '#d99a16' },
+  { light: '#fff6d8', mid: '#f2d38a', deep: '#c9a24a' },
+  { light: '#d6ecff', mid: '#8ec9f5', deep: '#5b9bd5' },
+  { light: '#ffd9e2', mid: '#f5a8c0', deep: '#d97595' },
+];
+const starSprites = [];
+
+function starSprite(index) {
+  if (starSprites[index]) return starSprites[index];
+  const variant = starVariants[index];
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = flowerSize * 3;
+  const paint = sprite.getContext('2d');
+  paint.scale(3, 3);
+  paint.translate(flowerSize / 2, flowerSize / 2);
+  const halo = paint.createRadialGradient(0, 0, 2, 0, 0, 23);
+  halo.addColorStop(0, variant.mid + '59');
+  halo.addColorStop(1, variant.mid + '00');
+  paint.beginPath();
+  paint.arc(0, 0, 23, 0, Math.PI * 2);
+  paint.fillStyle = halo;
+  paint.fill();
+  ellipse(2, 5, 13, 8, 'rgba(10,12,28,.5)', .3, paint);
+  const path = starOutline(1);
+  const gradient = paint.createLinearGradient(-12, -13, 12, 13);
+  gradient.addColorStop(0, variant.light);
+  gradient.addColorStop(.55, variant.mid);
+  gradient.addColorStop(1, variant.deep);
+  paint.fillStyle = gradient;
+  paint.fill(path);
+  paint.strokeStyle = '#7a5514';
+  paint.lineWidth = 2;
+  paint.stroke(path);
+  paint.save();
+  paint.setLineDash([4, 3]);
+  paint.strokeStyle = 'rgba(255,248,225,.9)';
+  paint.lineWidth = 1.4;
+  paint.stroke(starOutline(.68));
+  paint.restore();
+  ellipse(0, 0, 3.4, 3.4, '#fff8e1', 0, paint);
+  // Destell petit sobre una punta.
+  ellipse(9, -12, 1.5, 1.5, 'rgba(255,248,225,.9)', 0, paint);
+  starSprites[index] = sprite;
+  return sprite;
+}
+
+const crumbVariants = [
+  { light: '#eec27f', mid: '#cf9a52', deep: '#9c6b32', speck: '#6d451d' },
+  { light: '#d9a066', mid: '#b5763a', deep: '#7d4c22', speck: '#4e2e12' },
+  { light: '#f0d29a', mid: '#d9b06c', deep: '#a97e3f', speck: '#7a5514' },
+  { light: '#e5b978', mid: '#c98d49', deep: '#8f5e2a', speck: '#5d3a16' },
+];
+const crumbSprites = [];
+
+function crumbSprite(index) {
+  if (crumbSprites[index]) return crumbSprites[index];
+  const variant = crumbVariants[index];
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = flowerSize * 3;
+  const paint = sprite.getContext('2d');
+  paint.scale(3, 3);
+  paint.translate(flowerSize / 2, flowerSize / 2);
+  const halo = paint.createRadialGradient(0, 0, 2, 0, 0, 22);
+  halo.addColorStop(0, variant.mid + '38');
+  halo.addColorStop(1, variant.mid + '00');
+  paint.beginPath();
+  paint.arc(0, 0, 22, 0, Math.PI * 2);
+  paint.fillStyle = halo;
+  paint.fill();
+  ellipse(2, 5, 13, 8, 'rgba(60,35,10,.45)', .3, paint);
+  ellipse(-12, 8, 4, 3, variant.mid, .4, paint);
+  ellipse(13, 9, 3, 2.2, variant.light, -.3, paint);
+  const turn = index * .8;
+  const jitter = [0, 1.5, -1, 2, -1.5, 1, 0, -2, 1.5];
+  const points = jitter.map((value, i) => {
+    const angle = i / jitter.length * Math.PI * 2 + turn;
+    const x = Math.cos(angle) * (13.5 + value);
+    const y = Math.sin(angle) * (10.5 + value * .7);
+    return [x, y];
+  });
+  const path = roundedPolyPath(points);
+  const gradient = paint.createLinearGradient(-10, -10, 11, 11);
+  gradient.addColorStop(0, variant.light);
+  gradient.addColorStop(.55, variant.mid);
+  gradient.addColorStop(1, variant.deep);
+  paint.fillStyle = gradient;
+  paint.fill(path);
+  paint.strokeStyle = '#7a4a21';
+  paint.lineWidth = 2;
+  paint.stroke(path);
+  ellipse(-4, -4, 5, 3, 'rgba(255,244,214,.6)', -.5, paint);
+  for (const [sx, sy] of [[-5, -1], [4, -5], [6, 3], [-2, 5]]) {
+    const x = sx * Math.cos(turn) - sy * Math.sin(turn);
+    const y = sx * Math.sin(turn) + sy * Math.cos(turn);
+    ellipse(x, y, 1.4, 1.1, variant.speck, .4, paint);
+  }
+  crumbSprites[index] = sprite;
+  return sprite;
+}
+
+function pickup(item) {
+  const map = state?.map ?? 'meadow';
+  if (map === 'meadow') {
+    flower(item.x, item.y, item.id);
+    return;
+  }
+  const index = ((item.id % 4) + 4) % 4;
+  const sprite = map === 'moon' ? starSprite(index) : crumbSprite(index);
+  const seed = Math.imul(item.id + 1, 2654435761) >>> 0;
+  ctx.save();
+  ctx.translate(item.x, item.y);
+  ctx.rotate((seed % 360) * Math.PI / 180);
+  const scale = .92 + (seed % 17) / 100;
+  ctx.scale(scale, scale);
+  ctx.drawImage(sprite, -flowerSize / 2, -flowerSize / 2, flowerSize, flowerSize);
+  ctx.restore();
+}
+
+function hitsObstacle(x, y, radius = 20) {
+  return (state?.obstacles ?? []).some(obstacle => {
+    if (obstacle.r !== undefined) return Math.hypot(x - obstacle.x, y - obstacle.y) < radius + obstacle.r;
+    const cx = clamp(x, obstacle.x, obstacle.x + obstacle.w);
+    const cy = clamp(y, obstacle.y, obstacle.y + obstacle.h);
+    return Math.hypot(x - cx, y - cy) < radius;
+  });
 }
 
 const snailSprites = new Map();
@@ -1013,7 +1191,13 @@ function snail(x, y, angle, color, protectedShell, shape = 'normal') {
   ctx.restore();
 }
 
-function ground(left, top, width, height, surface = ctx) {
+function ground(left, top, width, height, surface = ctx, map = 'meadow') {
+  if (map === 'house') return groundHouse(left, top, width, height, surface);
+  if (map === 'moon') return groundMoon(left, top, width, height, surface);
+  return groundMeadow(left, top, width, height, surface);
+}
+
+function groundMeadow(left, top, width, height, surface = ctx) {
   // La manta: base de llana verda en degradat diagonal amb puntades de punt.
   const base = surface.createLinearGradient(left, top, left + width, top + height);
   base.addColorStop(0, '#2e4a2c');
@@ -1193,6 +1377,533 @@ function blanketEdge(width, height, surface = ctx) {
   surface.restore();
 }
 
+function drawFurniture(surface, obstacle) {
+  const ink = '#4a3421';
+  const rrect = (x, y, w, h, r) => {
+    surface.beginPath();
+    surface.roundRect(x, y, w, h, r);
+  };
+  const panel = (x, y, w, h, r, light, dark) => {
+    const gradient = surface.createLinearGradient(x, y, x + w, y + h);
+    gradient.addColorStop(0, light);
+    gradient.addColorStop(1, dark);
+    rrect(x, y, w, h, r);
+    surface.fillStyle = gradient;
+    surface.fill();
+    surface.strokeStyle = ink;
+    surface.lineWidth = 3;
+    surface.stroke();
+  };
+  const stitchRect = (x, y, w, h, r) => {
+    surface.save();
+    surface.setLineDash([6, 5]);
+    surface.strokeStyle = 'rgba(255,244,214,.85)';
+    surface.lineWidth = 2;
+    rrect(x, y, w, h, r);
+    surface.stroke();
+    surface.restore();
+  };
+
+  if (obstacle.r !== undefined) {
+    ellipse(obstacle.x + 6, obstacle.y + 8, obstacle.r, obstacle.r * .82, 'rgba(40,20,8,.25)', 0, surface);
+  } else {
+    rrect(obstacle.x + 7, obstacle.y + 9, obstacle.w, obstacle.h, 16);
+    surface.fillStyle = 'rgba(40,20,8,.25)';
+    surface.fill();
+  }
+
+  const sofaFamily = (x, y, w, h, withPillows) => {
+    panel(x, y, w, h, 22, '#5b8399', '#3e5e73');
+    panel(x + 9, y + 9, w - 18, h * .34, 14, '#456b80', '#2f4b5c');
+    panel(x + 9, y + h * .42, w - 18, h * .5, 14, '#6b93a8', '#527d94');
+    panel(x + 5, y + 9, 25, h - 18, 11, '#456b80', '#2f4b5c');
+    panel(x + w - 30, y + 9, 25, h - 18, 11, '#456b80', '#2f4b5c');
+    if (w > 200) {
+      surface.beginPath();
+      surface.moveTo(x + w / 2, y + h * .46);
+      surface.lineTo(x + w / 2, y + h * .9);
+      surface.strokeStyle = 'rgba(74,52,33,.55)';
+      surface.lineWidth = 2.5;
+      surface.stroke();
+    }
+    if (withPillows) {
+      for (const [px, py, color, tilt] of [[x + 58, y + h * .66, '#f0c75e', -.2], [x + w - 58, y + h * .66, '#f6ead2', .18]]) {
+        surface.save();
+        surface.translate(px, py);
+        surface.rotate(tilt);
+        rrect(-22, -15, 44, 30, 9);
+        surface.fillStyle = color;
+        surface.fill();
+        surface.strokeStyle = ink;
+        surface.lineWidth = 2.4;
+        surface.stroke();
+        surface.restore();
+      }
+    }
+    stitchRect(x + 12, y + 12, w - 24, h - 24, 16);
+  };
+
+  if (obstacle.r !== undefined) {
+    const { x: cx, y: cy, r } = obstacle;
+    if (obstacle.type === 'lamp') {
+      const glow = surface.createRadialGradient(cx, cy, r * .4, cx, cy, r * 2.8);
+      glow.addColorStop(0, 'rgba(255,214,120,.32)');
+      glow.addColorStop(1, 'rgba(255,214,120,0)');
+      surface.beginPath();
+      surface.arc(cx, cy, r * 2.8, 0, Math.PI * 2);
+      surface.fillStyle = glow;
+      surface.fill();
+      ellipse(cx, cy, r, r * .88, '#f3d98a', 0, surface);
+      surface.beginPath();
+      surface.arc(cx, cy, r - 1.2, 0, Math.PI * 2);
+      surface.strokeStyle = ink;
+      surface.lineWidth = 2.6;
+      surface.stroke();
+      ellipse(cx, cy, r * .62, r * .52, '#e5b95e', 0, surface);
+      ellipse(cx, cy, 3.5, 3.5, ink, 0, surface);
+    } else {
+      surface.save();
+      surface.lineCap = 'round';
+      for (let i = 0; i < 7; i++) {
+        surface.save();
+        surface.translate(cx, cy);
+        surface.rotate(i * Math.PI * 2 / 7 + .4);
+        ellipse(r * .52, 0, r * .55, r * .22, i % 2 ? '#4d7d45' : '#63945a', 0, surface);
+        surface.restore();
+      }
+      surface.restore();
+      ellipse(cx, cy, r, r, '#b0633a', 0, surface);
+      surface.beginPath();
+      surface.arc(cx, cy, r - 1, 0, Math.PI * 2);
+      surface.strokeStyle = ink;
+      surface.lineWidth = 2.6;
+      surface.stroke();
+      ellipse(cx, cy, r * .68, r * .68, '#4a3421', 0, surface);
+      ellipse(cx, cy, r * .3, r * .24, '#63945a', 0, surface);
+    }
+    return;
+  }
+
+  const { x, y, w, h } = obstacle;
+  switch (obstacle.type) {
+    case 'sofa':
+      sofaFamily(x, y, w, h, true);
+      break;
+    case 'armchair':
+      sofaFamily(x, y, w, h, false);
+      break;
+    case 'coffeeTable': {
+      panel(x, y, w, h, 14, '#96683e', '#6d452a');
+      stitchRect(x + 9, y + 9, w - 18, h - 18, 10);
+      surface.save();
+      surface.translate(x + 50, y + h / 2);
+      surface.rotate(-.18);
+      rrect(-26, -18, 52, 36, 5);
+      surface.fillStyle = '#a33b32';
+      surface.fill();
+      surface.strokeStyle = ink;
+      surface.lineWidth = 2.2;
+      surface.stroke();
+      rrect(-19, -12, 38, 24, 3);
+      surface.fillStyle = '#f6ead2';
+      surface.fill();
+      surface.restore();
+      ellipse(x + w - 42, y + h / 2, 13, 13, '#f6ead2', 0, surface);
+      surface.beginPath();
+      surface.arc(x + w - 42, y + h / 2, 12, 0, Math.PI * 2);
+      surface.strokeStyle = ink;
+      surface.lineWidth = 2.2;
+      surface.stroke();
+      ellipse(x + w - 42, y + h / 2, 8, 8, '#6d452a', 0, surface);
+      break;
+    }
+    case 'bookshelf': {
+      panel(x, y, w, h, 12, '#6d4c2f', '#4e3520');
+      panel(x + 10, y + 10, w - 20, h - 20, 8, '#86603c', '#64462a');
+      const palette = ['#a33b32', '#dfa03c', '#4f7285', '#6b8f5a', '#9775fa', '#e8dcc3', '#c97b4a'];
+      const rowH = (h - 20) / 3;
+      for (let shelf = 0; shelf < 3; shelf++) {
+        const ry = y + 10 + shelf * rowH;
+        let bx = x + 16;
+        let i = shelf * 7;
+        while (bx < x + w - 24) {
+          const bw = 10 + (hash2(i, shelf) % 3) * 4;
+          const bh = rowH - 9;
+          rrect(bx, ry + rowH - bh - 3, bw, bh, 3);
+          surface.fillStyle = palette[i % palette.length];
+          surface.fill();
+          bx += bw + 3;
+          i++;
+        }
+        surface.beginPath();
+        surface.moveTo(x + 10, ry + rowH);
+        surface.lineTo(x + w - 10, ry + rowH);
+        surface.strokeStyle = 'rgba(74,52,33,.7)';
+        surface.lineWidth = 2.5;
+        surface.stroke();
+      }
+      break;
+    }
+    case 'diningTable': {
+      panel(x, y, w, h, 18, '#b08254', '#86603a');
+      stitchRect(x + 10, y + 10, w - 20, h - 20, 13);
+      rrect(x + 18, y + h / 2 - 17, w - 36, 34, 8);
+      surface.fillStyle = '#9c4438';
+      surface.fill();
+      surface.save();
+      surface.setLineDash([8, 6]);
+      surface.strokeStyle = 'rgba(246,234,210,.85)';
+      surface.lineWidth = 2;
+      surface.beginPath();
+      surface.moveTo(x + 26, y + h / 2);
+      surface.lineTo(x + w - 26, y + h / 2);
+      surface.stroke();
+      surface.restore();
+      for (const [px, py] of [[x + 64, y + 44], [x + w - 64, y + 44], [x + 64, y + h - 44], [x + w - 64, y + h - 44]]) {
+        ellipse(px, py, 21, 21, '#f6ead2', 0, surface);
+        surface.beginPath();
+        surface.arc(px, py, 20, 0, Math.PI * 2);
+        surface.strokeStyle = ink;
+        surface.lineWidth = 2.2;
+        surface.stroke();
+        ellipse(px, py, 13, 13, '#e3d3ae', 0, surface);
+      }
+      ellipse(x + w / 2, y + h / 2, 24, 16, '#47677a', 0, surface);
+      ellipse(x + w / 2, y + h / 2, 15, 9, '#2f4b5c', 0, surface);
+      break;
+    }
+    case 'bed': {
+      panel(x, y, w, h, 18, '#5d8a7d', '#3f665c');
+      panel(x, y, w, 28, 10, '#7a5638', '#573d24');
+      rrect(x + 18, y + 36, w - 36, 38, 12);
+      surface.fillStyle = '#f6ead2';
+      surface.fill();
+      surface.strokeStyle = ink;
+      surface.lineWidth = 2.4;
+      surface.stroke();
+      surface.save();
+      surface.setLineDash([6, 5]);
+      surface.strokeStyle = '#b39b6b';
+      surface.lineWidth = 1.8;
+      rrect(x + 24, y + 42, w - 48, 26, 9);
+      surface.stroke();
+      surface.restore();
+      surface.beginPath();
+      surface.moveTo(x + 12, y + 92);
+      surface.lineTo(x + w - 12, y + 92);
+      surface.strokeStyle = 'rgba(255,244,214,.65)';
+      surface.lineWidth = 2.5;
+      surface.stroke();
+      for (let gx = x + 30; gx < x + w - 20; gx += 42) {
+        for (let gy = y + 112; gy < y + h - 18; gy += 42) {
+          ellipse(gx, gy, 2.6, 2.6, 'rgba(246,234,210,.5)', 0, surface);
+        }
+      }
+      stitchRect(x + 10, y + 10, w - 20, h - 20, 13);
+      break;
+    }
+    case 'wardrobe': {
+      panel(x, y, w, h, 14, '#7d5a38', '#5d3f27');
+      surface.beginPath();
+      surface.moveTo(x + w / 2, y + 8);
+      surface.lineTo(x + w / 2, y + h - 8);
+      surface.strokeStyle = ink;
+      surface.lineWidth = 3;
+      surface.stroke();
+      stitchRect(x + 12, y + 12, w / 2 - 20, h - 24, 8);
+      stitchRect(x + w / 2 + 8, y + 12, w / 2 - 20, h - 24, 8);
+      ellipse(x + w / 2 - 10, y + h / 2, 4, 4, '#f0c75e', 0, surface);
+      ellipse(x + w / 2 + 10, y + h / 2, 4, 4, '#f0c75e', 0, surface);
+      break;
+    }
+    case 'fireplace': {
+      panel(x, y, w, h, 12, '#9a9184', '#756c60');
+      panel(x + 12, y + 8, w - 24, 15, 7, '#7a5638', '#573d24');
+      const fx = x + w / 2;
+      const fy = y + 30;
+      rrect(fx - 52, fy - 10, 104, h - 22, 14);
+      surface.fillStyle = '#33231d';
+      surface.fill();
+      surface.strokeStyle = ink;
+      surface.lineWidth = 2.4;
+      surface.stroke();
+      for (const tilt of [.25, -.25]) {
+        surface.save();
+        surface.translate(fx, fy + h - 34);
+        surface.rotate(tilt);
+        rrect(-30, -6, 60, 12, 6);
+        surface.fillStyle = '#7a4a21';
+        surface.fill();
+        surface.restore();
+      }
+      for (const [off, flameH, color] of [[-20, 26, '#e8732a'], [0, 36, '#f5c542'], [20, 26, '#e8732a']]) {
+        const bx = fx + off;
+        const by = fy + h - 32;
+        surface.beginPath();
+        surface.moveTo(bx, by - flameH);
+        surface.bezierCurveTo(bx + flameH * .4, by - flameH * .35, bx + flameH * .42, by - flameH * .12, bx + flameH * .22, by);
+        surface.quadraticCurveTo(bx, by + 5, bx - flameH * .22, by);
+        surface.bezierCurveTo(bx - flameH * .42, by - flameH * .12, bx - flameH * .4, by - flameH * .35, bx, by - flameH);
+        surface.fillStyle = color;
+        surface.fill();
+      }
+      break;
+    }
+    case 'counter': {
+      panel(x, y, w, h, 12, '#ded2b8', '#bfae8e');
+      rrect(x + 8, y + 8, w - 16, h - 16, 9);
+      surface.fillStyle = '#f2e9d5';
+      surface.fill();
+      surface.strokeStyle = ink;
+      surface.lineWidth = 2.2;
+      surface.stroke();
+      rrect(x + 16, y + 18, 84, h - 36, 8);
+      surface.fillStyle = '#9aa3a8';
+      surface.fill();
+      surface.stroke();
+      rrect(x + 22, y + 24, 72, h - 48, 6);
+      surface.fillStyle = '#7d878e';
+      surface.fill();
+      rrect(x + 108, y + 20, 42, 28, 6);
+      surface.fillStyle = '#d9a05b';
+      surface.fill();
+      surface.stroke();
+      ellipse(x + 122, y + 34, 5, 5, '#c23b2e', 0, surface);
+      ellipse(x + 136, y + 42, 4, 4, '#c23b2e', 0, surface);
+      for (const [bx, by, br] of [[x + w - 62, y + 28, 11], [x + w - 34, y + 28, 8], [x + w - 62, y + 58, 8], [x + w - 34, y + 58, 11]]) {
+        ellipse(bx, by, br, br, '#4a4238', 0, surface);
+        surface.beginPath();
+        surface.arc(bx, by, br - 1.5, 0, Math.PI * 2);
+        surface.strokeStyle = '#2e2620';
+        surface.lineWidth = 1.8;
+        surface.stroke();
+      }
+      break;
+    }
+  }
+}
+
+function groundHouse(left, top, width, height, surface = ctx) {
+  // Terra de parquet amb catifa i zona de rajoles; els mobles els dibuixa
+  // drawFurniture a partir dels obstacles que envia el servidor.
+  const base = surface.createLinearGradient(left, top, left + width, top + height);
+  base.addColorStop(0, '#9c7350');
+  base.addColorStop(.5, '#86603f');
+  base.addColorStop(1, '#97704c');
+  surface.fillStyle = base;
+  surface.fillRect(left, top, width, height);
+
+  const plankH = 64;
+  let row = Math.floor(top / plankH);
+  for (let y = Math.floor(top / plankH) * plankH; y < top + height; y += plankH, row++) {
+    surface.fillStyle = row % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.06)';
+    surface.fillRect(left, y, width, plankH);
+    surface.beginPath();
+    surface.moveTo(left, y);
+    surface.lineTo(left + width, y);
+    surface.strokeStyle = 'rgba(60,38,20,.55)';
+    surface.lineWidth = 3;
+    surface.stroke();
+    surface.strokeStyle = 'rgba(60,38,20,.35)';
+    surface.lineWidth = 2;
+    for (const off of [hash2(row, 1) % 500, 700 + hash2(row, 2) % 600, 1300 + hash2(row, 3) % 400]) {
+      const jx = left + off;
+      if (jx > left + width) continue;
+      surface.beginPath();
+      surface.moveTo(jx, y);
+      surface.lineTo(jx, y + plankH);
+      surface.stroke();
+    }
+  }
+
+  surface.lineCap = 'round';
+  for (let gy = Math.floor(top / 128); gy * 128 < top + height; gy++) {
+    for (let gx = Math.floor(left / 128); gx * 128 < left + width; gx++) {
+      const seed = hash2(gx * 3 + 5, gy * 5 + 11);
+      for (let grain = 0; grain < 2; grain++) {
+        const px = gx * 128 + (seed >>> (grain * 6)) % 80 + 14;
+        const py = gy * 128 + (seed >>> (4 + grain * 6)) % 90 + 18;
+        surface.beginPath();
+        surface.moveTo(px, py);
+        surface.quadraticCurveTo(px + 14, py - 3, px + 28, py);
+        surface.strokeStyle = (seed + grain) % 2 ? 'rgba(60,38,20,.14)' : 'rgba(255,240,214,.1)';
+        surface.lineWidth = 2;
+        surface.stroke();
+      }
+    }
+  }
+
+  // Zona de rajoles de la cuina (decoració sota el taulell).
+  surface.fillStyle = '#d9cfb8';
+  surface.fillRect(left + 56, top + 470, 340, 190);
+  for (let ty = 0; ty < 190; ty += 42) {
+    for (let tx = 0; tx < 340; tx += 42) {
+      if ((tx + ty) % 84 === 0) {
+        surface.fillStyle = 'rgba(71,109,112,.3)';
+        surface.fillRect(left + 56 + tx, top + 470 + ty, 42, 42);
+      }
+    }
+  }
+  surface.beginPath();
+  surface.roundRect(left + 56, top + 470, 340, 190, 10);
+  surface.strokeStyle = '#476d70';
+  surface.lineWidth = 4;
+  surface.stroke();
+
+  // Catifa del menjador, sota la taula de centre.
+  surface.beginPath();
+  surface.roundRect(left + 235, top + 295, 360, 190, 18);
+  surface.fillStyle = '#8e3b34';
+  surface.fill();
+  surface.beginPath();
+  surface.roundRect(left + 251, top + 311, 328, 158, 12);
+  surface.strokeStyle = '#c9a24a';
+  surface.lineWidth = 4;
+  surface.stroke();
+  for (let gx = left + 285; gx < left + 560; gx += 44) {
+    for (let gy = top + 335; gy < top + 455; gy += 44) {
+      surface.beginPath();
+      surface.moveTo(gx, gy - 7);
+      surface.lineTo(gx + 7, gy);
+      surface.lineTo(gx, gy + 7);
+      surface.lineTo(gx - 7, gy);
+      surface.closePath();
+      surface.fillStyle = 'rgba(232,220,195,.7)';
+      surface.fill();
+    }
+  }
+
+  for (const obstacle of state?.obstacles ?? []) drawFurniture(surface, obstacle);
+}
+
+function groundMoon(left, top, width, height, surface = ctx) {
+  // Superfície lunar: tons grisos blavosos, cràters i roques.
+  const base = surface.createLinearGradient(left, top, left + width, top + height);
+  base.addColorStop(0, '#434b5e');
+  base.addColorStop(.5, '#343b4c');
+  base.addColorStop(1, '#4b5468');
+  surface.fillStyle = base;
+  surface.fillRect(left, top, width, height);
+
+  const tile = 128;
+  const patches = ['90,100,120', '70,78,96', '105,114,134'];
+  for (let y = Math.floor(top / tile); y * tile < top + height; y++) {
+    for (let x = Math.floor(left / tile); x * tile < left + width; x++) {
+      const seed = hash2(x, y);
+      const px = x * tile + 24 + seed % 80;
+      const py = y * tile + 24 + (seed >>> 8) % 80;
+      const rx = 58 + (seed >>> 3) % 38;
+      const ry = 32 + (seed >>> 6) % 24;
+      const fade = surface.createRadialGradient(0, 0, 0, 0, 0, rx);
+      fade.addColorStop(0, `rgba(${patches[seed % 3]},.32)`);
+      fade.addColorStop(1, `rgba(${patches[seed % 3]},0)`);
+      surface.save();
+      surface.translate(px, py);
+      surface.rotate(((seed >>> 9) % 628) / 100);
+      surface.scale(1, ry / rx);
+      surface.beginPath();
+      surface.arc(0, 0, rx, 0, Math.PI * 2);
+      surface.fillStyle = fade;
+      surface.fill();
+      surface.restore();
+    }
+  }
+
+  const crater = (cx, cy, r) => {
+    // Depressió: sòl enfosquit, ombra a la paret superior, llum a la
+    // inferior i un fil de llum a la vora superior esquerra.
+    ellipse(cx, cy, r, r * .78, 'rgba(255,255,255,.05)', 0, surface);
+    ellipse(cx, cy + r * .06, r * .8, r * .6, 'rgba(18,22,34,.32)', 0, surface);
+    surface.lineCap = 'round';
+    surface.beginPath();
+    surface.ellipse(cx, cy + r * .04, r * .72, r * .52, 0, Math.PI * 1.08, Math.PI * 1.72);
+    surface.strokeStyle = 'rgba(10,14,24,.4)';
+    surface.lineWidth = Math.max(2, r * .16);
+    surface.stroke();
+    surface.beginPath();
+    surface.ellipse(cx, cy + r * .04, r * .74, r * .54, 0, Math.PI * .12, Math.PI * .55);
+    surface.strokeStyle = 'rgba(235,242,255,.5)';
+    surface.lineWidth = Math.max(2, r * .12);
+    surface.stroke();
+    surface.beginPath();
+    surface.ellipse(cx, cy, r * .97, r * .74, 0, Math.PI * 1.08, Math.PI * 1.48);
+    surface.strokeStyle = 'rgba(235,242,255,.65)';
+    surface.lineWidth = Math.max(1.5, r * .045);
+    surface.stroke();
+    ellipse(cx - r * .25, cy + r * .18, r * .07, r * .05, 'rgba(255,255,255,.18)', 0, surface);
+    ellipse(cx + r * .3, cy + r * .28, r * .05, r * .04, 'rgba(0,0,0,.25)', 0, surface);
+  };
+  for (const [cx, cy, r] of [[300, 260, 78], [760, 180, 50], [1250, 300, 98], [520, 620, 66], [1050, 760, 82], [1500, 620, 58], [240, 920, 58], [880, 980, 46]]) {
+    crater(left + cx, top + cy, r);
+  }
+  for (let y = Math.floor(top / 180); y * 180 < top + height; y++) {
+    for (let x = Math.floor(left / 180); x * 180 < left + width; x++) {
+      const seed = hash2(x * 11 + 3, y * 11 + 7);
+      if (seed % 3 === 0) crater(x * 180 + 30 + seed % 110, y * 180 + 30 + (seed >>> 8) % 110, 16 + seed % 18);
+    }
+  }
+
+  for (let y = Math.floor(top / 90); y * 90 < top + height; y++) {
+    for (let x = Math.floor(left / 90); x * 90 < left + width; x++) {
+      const seed = hash2(x * 5 + 31, y * 5 + 17);
+      if (seed % 2 !== 0) continue;
+      const px = x * 90 + 10 + seed % 64;
+      const py = y * 90 + 12 + (seed >>> 8) % 62;
+      ellipse(px, py, 5 + seed % 4, 3.5 + seed % 3, '#6a7387', seed % 3, surface);
+      ellipse(px + 8, py + 5, 3.5, 2.5, '#596274', seed % 2, surface);
+      ellipse(px - 1, py - 1.5, 1.6, 1.1, 'rgba(235,242,255,.5)', -.4, surface);
+    }
+  }
+  for (let y = Math.floor(top / 120); y * 120 < top + height; y++) {
+    for (let x = Math.floor(left / 120); x * 120 < left + width; x++) {
+      const seed = hash2(x * 13 + 41, y * 13 + 23);
+      ellipse(x * 120 + 16 + seed % 84, y * 120 + 16 + (seed >>> 8) % 84, 1.3, 1.3, 'rgba(255,255,255,.45)', 0, surface);
+      ellipse(x * 120 + 20 + (seed >>> 5) % 80, y * 120 + 24 + (seed >>> 11) % 76, 1, 1, 'rgba(255,255,255,.3)', 0, surface);
+    }
+  }
+}
+
+function mapBorder(map, width, height, surface = ctx) {
+  if (map === 'house') {
+    // Rodapeu de fusta i paret clara.
+    surface.save();
+    surface.strokeStyle = '#5d3f27';
+    surface.lineWidth = 34;
+    surface.strokeRect(0, 0, width, height);
+    surface.strokeStyle = '#e8dcc3';
+    surface.lineWidth = 10;
+    surface.strokeRect(18, 18, width - 36, height - 36);
+    surface.setLineDash([9, 7]);
+    surface.strokeStyle = '#a97c50';
+    surface.lineWidth = 2.5;
+    surface.strokeRect(30, 30, width - 60, height - 60);
+    surface.setLineDash([]);
+    surface.restore();
+    return;
+  }
+  if (map === 'moon') {
+    // Vora rocosa del cràter.
+    surface.save();
+    surface.strokeStyle = '#6e7789';
+    surface.lineWidth = 30;
+    surface.strokeRect(0, 0, width, height);
+    for (let x = 22; x <= width; x += 38) {
+      ellipse(x, 12, 3 + hash2(x, 1) % 3, 2.5 + hash2(x, 2) % 2, '#596274', 0, surface);
+      ellipse(x, height - 12, 3 + hash2(x, 3) % 3, 2.5 + hash2(x, 4) % 2, '#596274', 0, surface);
+    }
+    for (let y = 40; y < height; y += 38) {
+      ellipse(12, y, 2.5 + hash2(y, 5) % 2, 3 + hash2(y, 6) % 3, '#596274', 0, surface);
+      ellipse(width - 12, y, 2.5 + hash2(y, 7) % 2, 3 + hash2(y, 8) % 3, '#596274', 0, surface);
+    }
+    surface.strokeStyle = 'rgba(230,238,255,.45)';
+    surface.lineWidth = 3;
+    surface.strokeRect(19, 19, width - 38, height - 38);
+    surface.restore();
+    return;
+  }
+  blanketEdge(width, height, surface);
+}
+
 function clamp(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, value));
 }
@@ -1234,8 +1945,23 @@ function updatePoses(time, seconds) {
     let angle = player.angle;
 
     if (predict) {
-      pose.x += localX * state.speed * seconds;
-      pose.y += localY * state.speed * seconds;
+      const prevX = pose.x;
+      const prevY = pose.y;
+      const stepX = localX * state.speed * seconds;
+      const stepY = localY * state.speed * seconds;
+      pose.x += stepX;
+      pose.y += stepY;
+      if (hitsObstacle(pose.x, pose.y)) {
+        let low = 0;
+        let high = 1;
+        for (let i = 0; i < 10; i++) {
+          const mid = (low + high) / 2;
+          if (hitsObstacle(prevX + stepX * mid, prevY + stepY * mid)) high = mid;
+          else low = mid;
+        }
+        pose.x = prevX + stepX * low;
+        pose.y = prevY + stepY * low;
+      }
       if (x || y) angle = Math.atan2(y, x);
     }
 
@@ -1297,16 +2023,17 @@ function draw(time) {
   ctx.beginPath();
   ctx.rect(0, 0, state.width, state.height);
   ctx.clip();
-  if (terrain.width !== Math.ceil(state.width * ratio) || terrain.height !== Math.ceil(state.height * ratio)) {
+  if (terrain.width !== Math.ceil(state.width * ratio) || terrain.height !== Math.ceil(state.height * ratio) || terrainMap !== state.map) {
     terrain.width = Math.ceil(state.width * ratio);
     terrain.height = Math.ceil(state.height * ratio);
+    terrainMap = state.map;
     const paint = terrain.getContext('2d');
     paint.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ground(0, 0, state.width, state.height, paint);
+    ground(0, 0, state.width, state.height, paint, state.map);
   }
   ctx.drawImage(terrain, 0, 0, state.width, state.height);
-  blanketEdge(state.width, state.height);
-  for (const item of state.flowers) flower(item.x, item.y, item.id);
+  mapBorder(state.map, state.width, state.height);
+  for (const item of state.flowers) pickup(item);
   for (const bolt of state.lightning ?? []) {
     ctx.save();
     ctx.translate(bolt.x, bolt.y);

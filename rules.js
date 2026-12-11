@@ -20,6 +20,62 @@ export function fireLightning(room, player, now, round) {
 export const colors = ['#d8ff67', '#ffc478', '#9acbff', '#ff9cb7'];
 export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+// Mapes del joc. Cada obstacle és un rectangle {x,y,w,h} o un cercle
+// {x,y,r} amb el tipus de moble/decoració que el client ha de dibuixar.
+export const maps = {
+  meadow: { label: 'Prat de llana', pickup: 'flower', obstacles: [] },
+  house: {
+    label: 'La casa',
+    pickup: 'crumb',
+    obstacles: [
+      { type: 'sofa', x: 200, y: 160, w: 360, h: 110 },
+      { type: 'fireplace', x: 730, y: 90, w: 280, h: 70 },
+      { type: 'bookshelf', x: 1200, y: 150, w: 380, h: 80 },
+      { type: 'coffeeTable', x: 300, y: 350, w: 190, h: 80 },
+      { type: 'plant', x: 880, y: 330, r: 40 },
+      { type: 'diningTable', x: 1140, y: 410, w: 390, h: 170 },
+      { type: 'counter', x: 100, y: 510, w: 220, h: 85 },
+      { type: 'armchair', x: 620, y: 560, w: 140, h: 115 },
+      { type: 'bed', x: 180, y: 720, w: 310, h: 230 },
+      { type: 'lamp', x: 760, y: 880, r: 36 },
+      { type: 'wardrobe', x: 1390, y: 800, w: 290, h: 120 },
+    ],
+  },
+  moon: { label: 'La lluna', pickup: 'star', obstacles: [] },
+};
+const snailRadius = 20;
+
+function hitsObstacle(map, x, y, radius = snailRadius) {
+  return (maps[map]?.obstacles ?? []).some(obstacle => {
+    if (obstacle.r !== undefined) return Math.hypot(x - obstacle.x, y - obstacle.y) < radius + obstacle.r;
+    const cx = Math.max(obstacle.x, Math.min(obstacle.x + obstacle.w, x));
+    const cy = Math.max(obstacle.y, Math.min(obstacle.y + obstacle.h, y));
+    return Math.hypot(x - cx, y - cy) < radius;
+  });
+}
+
+function movePlayer(map, player, dx, dy) {
+  const targetX = Math.max(edge, Math.min(width - edge, player.x + dx));
+  const targetY = Math.max(edge, Math.min(height - edge, player.y + dy));
+  const deltaX = targetX - player.x;
+  const deltaY = targetY - player.y;
+  if (!hitsObstacle(map, targetX, targetY)) {
+    player.x = targetX;
+    player.y = targetY;
+    return;
+  }
+  // Avança fins just abans de l'obstacle (cerca binària sobre el moviment).
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 12; i++) {
+    const mid = (low + high) / 2;
+    if (hitsObstacle(map, player.x + deltaX * mid, player.y + deltaY * mid)) high = mid;
+    else low = mid;
+  }
+  player.x += deltaX * low;
+  player.y += deltaY * low;
+}
+
 export function turnPlayer(player, x, y) {
   if (!((x === 0 && (y === -1 || y === 1)) || (y === 0 && (x === -1 || x === 1)))) return false;
   if (player.vx === x && player.vy === y) return false;
@@ -41,6 +97,12 @@ export function setShellShape(room, player, shape) {
   return true;
 }
 
+export function setMap(room, player, map) {
+  if (room.phase !== 'lobby' || room.players[0] !== player || !maps[map]) return false;
+  room.map = map;
+  return true;
+}
+
 export function randomIndex(limit) {
   return Math.floor(crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32 * limit);
 }
@@ -49,24 +111,35 @@ export function point(inset) {
   return { x: inset + randomIndex(width - 2 * inset), y: inset + randomIndex(height - 2 * inset) };
 }
 
+function pointFor(map, inset, clearance) {
+  let candidate = point(inset);
+  for (let i = 0; i < 40 && hitsObstacle(map, candidate.x, candidate.y, clearance); i++) {
+    candidate = point(inset);
+  }
+  return candidate;
+}
+
 export function beginRound(room, now) {
   room.round++;
   room.damage = BigInt(5 + room.round);
   room.value = 1n;
   const flowerCount = Math.max(Number(room.damage) * room.players.length, 62 - 2 * room.round);
-  room.flowers = Array.from({ length: flowerCount }, (_, id) => ({ id, ...point(35) }));
+  const map = maps[room.map] ? room.map : 'meadow';
+  room.flowers = Array.from({ length: flowerCount }, (_, id) => ({ id, ...pointFor(map, 35, 34) }));
   room.phase = 'play';
   room.end = now + 20_000;
   room.elimination = false;
   room.lightning = [];
   for (const player of room.players) {
-    Object.assign(player, point(80), { flowers: 0, vx: 1, vy: 0, angle: 0, nextShot: 0, survived: null });
+    Object.assign(player, pointFor(map, 80, 26), { flowers: 0, vx: 1, vy: 0, angle: 0, nextShot: 0, survived: null });
   }
 }
 
 export function snapshot(room, now, connected) {
+  const map = maps[room.map] ? room.map : 'meadow';
   return {
     code: room.code, host: room.players[0]?.id, phase: room.phase, round: room.round, practice: Boolean(room.practice),
+    map, pickup: maps[map].pickup, obstacles: maps[map].obstacles,
     time: now, remaining: Math.max(0, room.end - now), width, height, speed, edge,
     damage: room.damage.toString(), value: room.value.toString(), flowers: room.flowers,
     lightning: room.lightning ?? [],
@@ -106,6 +179,7 @@ function moveLightning(room, seconds, starts) {
       target.flowers = Math.max(0, target.flowers - 3);
       return false;
     }
+    if (hitsObstacle(room.map, bolt.x + dx, bolt.y + dy, 6)) return false;
     bolt.x += dx;
     bolt.y += dy;
     bolt.remaining -= elapsed;
@@ -129,8 +203,7 @@ export function advance(room, now, seconds, connected) {
       for (const player of room.players) {
         if (!connected(player)) continue;
         starts.set(player, { x: player.x, y: player.y });
-        player.x = Math.max(edge, Math.min(width - edge, player.x + player.vx * speed * seconds));
-        player.y = Math.max(edge, Math.min(height - edge, player.y + player.vy * speed * seconds));
+        movePlayer(room.map, player, player.vx * speed * seconds, player.vy * speed * seconds);
       }
       room.flowers = room.flowers.filter(flower => {
         let closest = null;
