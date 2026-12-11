@@ -4,12 +4,6 @@ Joc web multijugador per a 2–4 persones. La interfície és en català i està
 
 **[Juga a Thunder Snail a Render](https://thunder-snail.onrender.com/)**
 
-## Executar el joc en local
-
-Amb Node.js 20 o posterior, executa `npm start` i obre [localhost:3000](http://localhost:3000). El joc funciona sense instal·lar dependències. Per provar el multijugador al mateix ordinador, obre dues pestanyes i entra a la mateixa sala amb noms diferents.
-
-Per jugar des de dispositius diferents a la mateixa xarxa, tots han d’obrir l’adreça IP local de l’ordinador que executa el servidor, amb el port `3000`. Per jugar per Internet, cal allotjar el servidor Node.js i compartir-ne l’adreça. Es pot configurar el port amb la variable d’entorn `PORT`. Les sales són en memòria i es perden quan s’atura el servidor.
-
 ## Regles
 
 1. Crea una partida i comparteix el codi. L’amfitrió pot començar quan hi hagi almenys dos jugadors connectats.
