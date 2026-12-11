@@ -3,6 +3,18 @@ const height = 1120;
 const speed = 265;
 const edge = 24;
 const pickupRadius = 48;
+const lightningSpeed = 640;
+
+export function fireLightning(room, player, now, round) {
+  if (room.phase !== 'play' || now >= room.end || round !== room.round || now < (player.nextShot ?? 0)) return false;
+  player.nextShot = now + 650;
+  (room.lightning ??= []).push({
+    owner: player.id, x: player.x, y: player.y,
+    vx: Math.cos(player.angle) * lightningSpeed, vy: Math.sin(player.angle) * lightningSpeed,
+    remaining: .5,
+  });
+  return true;
+}
 export const colors = ['#d8ff67', '#ffc478', '#9acbff', '#ff9cb7'];
 export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -44,8 +56,9 @@ export function beginRound(room, now) {
   room.phase = 'play';
   room.end = now + 20_000;
   room.elimination = false;
+  room.lightning = [];
   for (const player of room.players) {
-    Object.assign(player, point(80), { flowers: 0, vx: 1, vy: 0, angle: 0, survived: null, life: room.damage });
+    Object.assign(player, point(80), { flowers: 0, vx: 1, vy: 0, angle: 0, nextShot: 0, survived: null, life: room.damage });
   }
 }
 
@@ -54,6 +67,7 @@ export function snapshot(room, now, connected) {
     code: room.code, host: room.players[0]?.id, phase: room.phase, round: room.round, practice: Boolean(room.practice),
     time: now, remaining: Math.max(0, room.end - now), width, height, speed, edge,
     damage: room.damage.toString(), value: room.value.toString(), flowers: room.flowers,
+    lightning: room.lightning ?? [],
     players: room.players.map(player => {
       const online = connected(player);
       const moving = room.phase === 'play' && online;
@@ -65,6 +79,36 @@ export function snapshot(room, now, connected) {
       };
     }),
   };
+}
+
+function moveLightning(room, seconds, starts) {
+  room.lightning = (room.lightning ?? []).filter(bolt => {
+    const elapsed = Math.min(seconds, bolt.remaining);
+    const dx = bolt.vx * elapsed;
+    const dy = bolt.vy * elapsed;
+    let target;
+    let first = Infinity;
+    for (const [player, start] of starts) {
+      if (player.id === bolt.owner) continue;
+      const rx = start.x - bolt.x;
+      const ry = start.y - bolt.y;
+      const vx = dx - (player.x - start.x);
+      const vy = dy - (player.y - start.y);
+      const along = Math.max(0, Math.min(1, (rx * vx + ry * vy) / (vx * vx + vy * vy || 1)));
+      if (along < first && Math.hypot(rx - vx * along, ry - vy * along) <= 23) {
+        target = player;
+        first = along;
+      }
+    }
+    if (target) {
+      target.flowers = Math.max(0, target.flowers - 1);
+      return false;
+    }
+    bolt.x += dx;
+    bolt.y += dy;
+    bolt.remaining -= elapsed;
+    return bolt.remaining > 0 && bolt.x >= 0 && bolt.x <= width && bolt.y >= 0 && bolt.y <= height;
+  });
 }
 
 export function advance(room, now, seconds, connected) {
@@ -79,6 +123,7 @@ export function advance(room, now, seconds, connected) {
         }
       }
       room.phase = 'salt';
+      room.lightning = [];
       room.end = now + 2800;
     } else {
       const starts = new Map();
@@ -104,6 +149,7 @@ export function advance(room, now, seconds, connected) {
         if (closest) closest.flowers++;
         return !closest;
       });
+      moveLightning(room, seconds, starts);
     }
   } else if (now >= room.end) {
     if (room.elimination || room.players.some(player => player.coins >= 10)) room.phase = 'podium';

@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { advance, alphabet, beginRound, colors, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
+import { advance, alphabet, beginRound, colors, fireLightning, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
 import { performance } from 'node:perf_hooks';
 
 const rooms = new Map();
@@ -124,6 +124,9 @@ const server = createServer(async (request, response) => {
     if (!player) return reply(response, 404, { error: 'La sala ja no està disponible.' });
     const { room } = player;
     switch (path) {
+      case '/api/fire':
+        fireLightning(room, player, performance.now(), data.round);
+        break;
       case '/api/shape':
         if (!setShellShape(room, player, data.shape)) return reply(response, 400, { error: 'Tria una forma vàlida mentre siguis a la sala.' });
         broadcast(room);

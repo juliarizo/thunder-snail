@@ -370,9 +370,13 @@ function input(force = false) {
 
 window.addEventListener('keydown', event => {
   const key = event.key.toLowerCase();
-  if (!movement.has(key) || state?.phase !== 'play') return;
+  if ((!movement.has(key) && key !== 'f') || state?.phase !== 'play') return;
   event.preventDefault();
   if (event.repeat) return;
+  if (key === 'f') {
+    api('fire', { round: state.round }).catch(error => notice(error.message));
+    return;
+  }
   heading = movement.get(key);
   input();
 });
@@ -717,6 +721,23 @@ function draw(time) {
   ctx.lineWidth = 5;
   ctx.strokeRect(0, 0, state.width, state.height);
   for (const item of state.flowers) flower(item.x, item.y, item.id);
+  for (const bolt of state.lightning ?? []) {
+    ctx.save();
+    ctx.translate(bolt.x, bolt.y);
+    ctx.rotate(Math.atan2(bolt.vy, bolt.vx));
+    ctx.beginPath();
+    ctx.moveTo(-14, 3);
+    ctx.lineTo(-5, -4);
+    ctx.lineTo(1, 3);
+    ctx.lineTo(8, -3);
+    ctx.strokeStyle = '#78aaff';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.strokeStyle = '#f2fbff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
   for (const player of state.players) {
     const { x, y, angle } = poses.get(player.id);
     ctx.globalAlpha = player.survived === false || !player.connected ? .45 : 1;

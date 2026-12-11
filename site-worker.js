@@ -1,4 +1,4 @@
-import { advance, alphabet, beginRound, colors, randomIndex, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
+import { advance, alphabet, beginRound, colors, fireLightning, randomIndex, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
 
 const expiry = 60 * 60 * 1000;
 const codePattern = /^[A-HJ-NP-Z2-9]{6}$/;
@@ -72,6 +72,8 @@ function applyAction(action, room, data, name, now) {
   }
 
   switch (action) {
+    case 'fire':
+      return { changed: fireLightning(room, player, now, data.round) || changed, response: json({}) };
     case 'sync': {
       if (now - player.lastSeen >= 3000) {
         player.lastSeen = now;
