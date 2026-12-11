@@ -34,6 +34,7 @@ let receivedAt = 0;
 let networkLead = 0;
 let savingColor = false;
 let savingMap = false;
+let savingPracticeColor = false;
 let shownColor;
 let lastFrame;
 let viewWidth = 0;
@@ -81,13 +82,14 @@ function home() {
 function receive(update) {
   clearTimeout(reconnectTimeout);
   const changed = update.phase !== state?.phase || update.round !== state?.round;
+  const mapChanged = Boolean(state) && update.map !== state.map;
   const previous = state?.players.find(player => player.id === session?.id);
   const current = update.players.find(player => player.id === session?.id);
-  if (changed && update.phase === 'play') {
+  if ((changed || mapChanged) && update.phase === 'play') {
     heading = current && (current.vx || current.vy) ? { x: current.vx, y: current.vy } : right;
   }
-  if (update.round !== state?.round) poses.clear();
-  if (changed) {
+  if (update.round !== state?.round || mapChanged) poses.clear();
+  if (changed || mapChanged) {
     motionFrames.length = 0;
     motionClockOffset = undefined;
   }
@@ -245,6 +247,7 @@ $('shell-shape').onchange = async event => {
 const mapDescriptions = {
   meadow: 'El prat obert de sempre: recull flors.',
   house: 'Dins de casa: recull migalles entre els mobles.',
+  forest: 'Entre troncs caiguts: recull bolets.',
   moon: 'Superfície lunar oberta: recull estrelles.',
 };
 $('map-select').onchange = async event => {
@@ -262,6 +265,82 @@ $('map-select').onchange = async event => {
   } finally {
     savingMap = false;
     control.disabled = state?.host !== session?.id;
+  }
+};
+function openPracticeMenu() {
+  const me = state?.players.find(player => player.id === session?.id);
+  if (!me || !state.practice) return;
+  $('practice-color').value = me.color;
+  $('practice-shape').value = me.shape ?? 'normal';
+  $('practice-map').value = state.map ?? 'meadow';
+  $('practice-map-desc').textContent = mapDescriptions[state.map ?? 'meadow'] ?? '';
+  drawPracticePreview();
+  $('practice-menu').hidden = false;
+  api('pause', { paused: true }).catch(() => {});
+}
+
+function closePracticeMenu() {
+  if ($('practice-menu').hidden) return;
+  $('practice-menu').hidden = true;
+  api('pause', { paused: false }).catch(() => {});
+}
+
+$('practice-resume').onclick = closePracticeMenu;
+$('practice-leave').onclick = async () => {
+  $('practice-menu').hidden = true;
+  try {
+    await api('leave');
+  } catch (error) {
+    notice(error.message);
+  }
+  home();
+};
+$('practice-color').oninput = drawPracticePreview;
+$('practice-color').onchange = async event => {
+  const control = event.currentTarget;
+  savingPracticeColor = control.disabled = true;
+  try {
+    await api('color', { color: control.value });
+    if (polling && !pollInFlight) {
+      clearTimeout(pollTimeout);
+      poll();
+    }
+  } catch (error) {
+    control.value = state?.players.find(player => player.id === session?.id)?.color ?? control.value;
+    drawPracticePreview();
+    notice(error.message);
+  } finally {
+    savingPracticeColor = control.disabled = false;
+  }
+};
+$('practice-shape').onchange = async event => {
+  const control = event.currentTarget;
+  const shape = control.value;
+  control.disabled = true;
+  drawPracticePreview();
+  try {
+    await api('shape', { shape });
+  } catch (error) {
+    control.value = state?.players.find(player => player.id === session?.id)?.shape ?? 'normal';
+    drawPracticePreview();
+    notice(error.message);
+  } finally {
+    control.disabled = false;
+  }
+};
+$('practice-map').onchange = async event => {
+  const control = event.currentTarget;
+  const map = control.value;
+  control.disabled = true;
+  $('practice-map-desc').textContent = mapDescriptions[map] ?? '';
+  try {
+    await api('map', { map });
+  } catch (error) {
+    control.value = state?.map ?? 'meadow';
+    $('practice-map-desc').textContent = mapDescriptions[control.value] ?? '';
+    notice(error.message);
+  } finally {
+    control.disabled = false;
   }
 };
 $('shell-color').onchange = async event => {
@@ -299,6 +378,7 @@ $('leave').onclick = async () => {
 function show(screen) {
   for (const name of ['home', 'lobby', 'podium']) $(name).hidden = name !== screen;
   const playing = screen === 'play' || screen === 'salt';
+  if (!playing) $('practice-menu').hidden = true;
   document.body.classList.toggle('playing', playing);
   $('hud').hidden = !playing;
   $('touch').hidden = screen !== 'play';
@@ -408,6 +488,11 @@ window.addEventListener('keydown', event => {
   }
   heading = movement.get(key);
   input();
+});
+window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !state?.practice) return;
+  if (!$('practice-menu').hidden) closePracticeMenu();
+  else if (state.phase === 'play' || state.phase === 'salt') openPracticeMenu();
 });
 setInterval(() => input(true), 200);
 for (const button of $('touch').querySelectorAll('button')) {
@@ -789,6 +874,93 @@ function crumbSprite(index) {
   return sprite;
 }
 
+const mushroomVariants = [
+  { light: '#e8735f', mid: '#c23b2e', deep: '#8e2a20', spot: '#fff6e8' },
+  { light: '#cf9a5e', mid: '#a9713a', deep: '#7d4c22', spot: '#e8cfa0' },
+  { light: '#b9a0ff', mid: '#8a6fe8', deep: '#5f3dc4', spot: '#f0e9ff' },
+  { light: '#b5bd63', mid: '#8a943e', deep: '#5f6b28', spot: '#eef0d0' },
+];
+const mushroomSprites = [];
+
+function mushroomSprite(index) {
+  if (mushroomSprites[index]) return mushroomSprites[index];
+  const variant = mushroomVariants[index];
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = flowerSize * 3;
+  const paint = sprite.getContext('2d');
+  paint.scale(3, 3);
+  paint.translate(flowerSize / 2, flowerSize / 2);
+  const halo = paint.createRadialGradient(0, 0, 2, 0, 0, 22);
+  halo.addColorStop(0, variant.mid + '38');
+  halo.addColorStop(1, variant.mid + '00');
+  paint.beginPath();
+  paint.arc(0, 0, 22, 0, Math.PI * 2);
+  paint.fillStyle = halo;
+  paint.fill();
+  ellipse(1, 13, 14, 5, 'rgba(40,25,10,.45)', 0, paint);
+  // Herba a la base de la tija.
+  paint.lineCap = 'round';
+  for (const [gx, tilt] of [[-9, -.4], [-4, -.15], [5, .2], [10, .45]]) {
+    paint.beginPath();
+    paint.moveTo(gx, 13);
+    paint.quadraticCurveTo(gx + tilt * 6, 8, gx + tilt * 11, 6);
+    paint.strokeStyle = '#5d8a4e';
+    paint.lineWidth = 1.8;
+    paint.stroke();
+  }
+  // Tija crema.
+  const stemGradient = paint.createLinearGradient(-6, 0, 6, 14);
+  stemGradient.addColorStop(0, '#f6ead2');
+  stemGradient.addColorStop(1, '#d9c9a8');
+  paint.beginPath();
+  paint.moveTo(-6, -1);
+  paint.bezierCurveTo(-7, 5, -8, 10, -7, 13);
+  paint.quadraticCurveTo(0, 15.5, 7, 13);
+  paint.bezierCurveTo(8, 10, 7, 5, 6, -1);
+  paint.closePath();
+  paint.fillStyle = stemGradient;
+  paint.fill();
+  paint.strokeStyle = '#4a3421';
+  paint.lineWidth = 1.8;
+  paint.stroke();
+  // Barret amb taques.
+  const capGradient = paint.createLinearGradient(-16, -14, 16, 4);
+  capGradient.addColorStop(0, variant.light);
+  capGradient.addColorStop(.55, variant.mid);
+  capGradient.addColorStop(1, variant.deep);
+  paint.beginPath();
+  paint.moveTo(-17, 2);
+  paint.bezierCurveTo(-13, -11, -6, -16, 0, -16);
+  paint.bezierCurveTo(6, -16, 13, -11, 17, 2);
+  paint.quadraticCurveTo(0, 7, -17, 2);
+  paint.closePath();
+  paint.fillStyle = capGradient;
+  paint.fill();
+  paint.strokeStyle = '#4a3421';
+  paint.lineWidth = 2.2;
+  paint.stroke();
+  paint.save();
+  paint.clip();
+  paint.strokeStyle = variant.deep + '80';
+  paint.lineWidth = 1.4;
+  for (const gx of [-8, -3, 2, 7]) {
+    paint.beginPath();
+    paint.moveTo(gx, 2);
+    paint.lineTo(gx * 1.4, 6);
+    paint.stroke();
+  }
+  const turn = index * .7;
+  for (const [sx, sy, sr] of [[-8, -8, 3.2], [5, -11, 2.6], [10, -3, 2], [-2, -3, 1.8]]) {
+    const x = sx * Math.cos(turn) - sy * Math.sin(turn);
+    const y = sx * Math.sin(turn) + sy * Math.cos(turn);
+    ellipse(x, y, sr, sr * .72, variant.spot, .4, paint);
+  }
+  ellipse(-7, -9, 5, 2.6, 'rgba(255,255,255,.35)', -.5, paint);
+  paint.restore();
+  mushroomSprites[index] = sprite;
+  return sprite;
+}
+
 function pickup(item) {
   const map = state?.map ?? 'meadow';
   if (map === 'meadow') {
@@ -796,11 +968,13 @@ function pickup(item) {
     return;
   }
   const index = ((item.id % 4) + 4) % 4;
-  const sprite = map === 'moon' ? starSprite(index) : crumbSprite(index);
+  const sprite = map === 'moon' ? starSprite(index) : map === 'forest' ? mushroomSprite(index) : crumbSprite(index);
   const seed = Math.imul(item.id + 1, 2654435761) >>> 0;
   ctx.save();
   ctx.translate(item.x, item.y);
-  ctx.rotate((seed % 360) * Math.PI / 180);
+  // Els bolets són de perfil: només una lleugera inclinació, no cap per avall.
+  const rotation = map === 'forest' ? (seed % 30) - 15 : seed % 360;
+  ctx.rotate(rotation * Math.PI / 180);
   const scale = .92 + (seed % 17) / 100;
   ctx.scale(scale, scale);
   ctx.drawImage(sprite, -flowerSize / 2, -flowerSize / 2, flowerSize, flowerSize);
@@ -1169,16 +1343,21 @@ function shellSprite(color, shape) {
   return snailSprites.get(key);
 }
 
-function drawShellPreview() {
-  const preview = $('shell-preview');
-  const color = $('shell-color').value;
-  const shape = $('shell-shape').value;
+function paintShellPreview(preview, color, shape) {
   const key = `${color}:${shape}`;
   if (preview.dataset.shell === key) return;
   preview.dataset.shell = key;
   const paint = preview.getContext('2d');
   paint.clearRect(0, 0, preview.width, preview.height);
   paint.drawImage(shellSprite(color, shape), 13, -19, 142, 142);
+}
+
+function drawShellPreview() {
+  paintShellPreview($('shell-preview'), $('shell-color').value, $('shell-shape').value);
+}
+
+function drawPracticePreview() {
+  paintShellPreview($('practice-preview'), $('practice-color').value, $('practice-shape').value);
 }
 
 function snail(x, y, angle, color, protectedShell, shape = 'normal') {
@@ -1193,6 +1372,7 @@ function snail(x, y, angle, color, protectedShell, shape = 'normal') {
 
 function ground(left, top, width, height, surface = ctx, map = 'meadow') {
   if (map === 'house') return groundHouse(left, top, width, height, surface);
+  if (map === 'forest') return groundForest(left, top, width, height, surface);
   if (map === 'moon') return groundMoon(left, top, width, height, surface);
   return groundMeadow(left, top, width, height, surface);
 }
@@ -1461,6 +1641,23 @@ function drawFurniture(surface, obstacle) {
       surface.stroke();
       ellipse(cx, cy, r * .62, r * .52, '#e5b95e', 0, surface);
       ellipse(cx, cy, 3.5, 3.5, ink, 0, surface);
+    } else if (obstacle.type === 'stump') {
+      ellipse(cx, cy, r, r, '#7a5638', 0, surface);
+      surface.beginPath();
+      surface.arc(cx, cy, r - 1, 0, Math.PI * 2);
+      surface.strokeStyle = ink;
+      surface.lineWidth = 2.6;
+      surface.stroke();
+      ellipse(cx, cy, r * .72, r * .72, '#c9a877', 0, surface);
+      for (const fraction of [.52, .34]) {
+        surface.beginPath();
+        surface.arc(cx, cy, r * fraction, 0, Math.PI * 2);
+        surface.strokeStyle = 'rgba(122,85,20,.6)';
+        surface.lineWidth = 1.8;
+        surface.stroke();
+      }
+      ellipse(cx, cy, r * .12, r * .12, '#8a6d3b', 0, surface);
+      ellipse(cx - r * .42, cy - r * .36, r * .26, r * .16, 'rgba(90,120,70,.85)', -.6, surface);
     } else {
       surface.save();
       surface.lineCap = 'round';
@@ -1492,6 +1689,54 @@ function drawFurniture(surface, obstacle) {
     case 'armchair':
       sofaFamily(x, y, w, h, false);
       break;
+    case 'log': {
+      const horizontal = w > h;
+      panel(x, y, w, h, Math.min(w, h) / 2, '#8a5f36', '#5d3f27');
+      surface.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const off = (i + 1) * (Math.min(w, h) / 4);
+        surface.beginPath();
+        if (horizontal) {
+          surface.moveTo(x + 18, y + off);
+          surface.quadraticCurveTo(x + w / 2, y + off + (i % 2 ? 2 : -2), x + w - 18, y + off);
+        } else {
+          surface.moveTo(x + off, y + 18);
+          surface.quadraticCurveTo(x + off + (i % 2 ? 2 : -2), y + h / 2, x + off, y + h - 18);
+        }
+        surface.strokeStyle = i % 2 ? 'rgba(255,240,214,.16)' : 'rgba(46,29,14,.3)';
+        surface.lineWidth = 2.4;
+        surface.stroke();
+      }
+      const knots = horizontal
+        ? [[x + w * .3, y + h / 2], [x + w * .68, y + h * .4]]
+        : [[x + w * .42, y + h * .32], [x + w * .58, y + h * .66]];
+      for (const [kx, ky] of knots) {
+        ellipse(kx, ky, horizontal ? 5 : 4, horizontal ? 3.5 : 4, 'rgba(46,29,14,.5)', 0, surface);
+        ellipse(kx, ky, 2, 1.6, '#3a2817', 0, surface);
+      }
+      const radius = Math.min(w, h) / 2;
+      const ends = horizontal
+        ? [[x + radius, y + h / 2], [x + w - radius, y + h / 2]]
+        : [[x + w / 2, y + radius], [x + w / 2, y + h - radius]];
+      for (const [ex, ey] of ends) {
+        const er = radius - 4;
+        ellipse(ex, ey, er, er, '#c9a877', 0, surface);
+        surface.beginPath();
+        surface.arc(ex, ey, er - 1, 0, Math.PI * 2);
+        surface.strokeStyle = ink;
+        surface.lineWidth = 2;
+        surface.stroke();
+        surface.beginPath();
+        surface.arc(ex, ey, er * .62, 0, Math.PI * 2);
+        surface.strokeStyle = 'rgba(122,85,20,.55)';
+        surface.lineWidth = 1.6;
+        surface.stroke();
+        surface.beginPath();
+        surface.arc(ex, ey, er * .32, 0, Math.PI * 2);
+        surface.stroke();
+      }
+      break;
+    }
     case 'coffeeTable': {
       panel(x, y, w, h, 14, '#96683e', '#6d452a');
       stitchRect(x + 9, y + 9, w - 18, h - 18, 10);
@@ -1863,7 +2108,133 @@ function groundMoon(left, top, width, height, surface = ctx) {
   }
 }
 
+function groundForest(left, top, width, height, surface = ctx) {
+  // Sòl de bosc: molsa fosca, fullaraca, terra, falgueres i pedres.
+  // Els troncs i les soques obstacles els dibuixa drawFurniture.
+  const base = surface.createLinearGradient(left, top, left + width, top + height);
+  base.addColorStop(0, '#35452c');
+  base.addColorStop(.5, '#2a3826');
+  base.addColorStop(1, '#3d4c2e');
+  surface.fillStyle = base;
+  surface.fillRect(left, top, width, height);
+
+  const tile = 128;
+  const patches = ['74,64,38', '52,66,40', '90,74,44', '44,58,36'];
+  for (let y = Math.floor(top / tile); y * tile < top + height; y++) {
+    for (let x = Math.floor(left / tile); x * tile < left + width; x++) {
+      const seed = hash2(x, y);
+      const px = x * tile + 24 + seed % 80;
+      const py = y * tile + 24 + (seed >>> 8) % 80;
+      const rx = 58 + (seed >>> 3) % 38;
+      const ry = 32 + (seed >>> 6) % 24;
+      const fade = surface.createRadialGradient(0, 0, 0, 0, 0, rx);
+      fade.addColorStop(0, `rgba(${patches[seed % 4]},.38)`);
+      fade.addColorStop(1, `rgba(${patches[seed % 4]},0)`);
+      surface.save();
+      surface.translate(px, py);
+      surface.rotate(((seed >>> 9) % 628) / 100);
+      surface.scale(1, ry / rx);
+      surface.beginPath();
+      surface.arc(0, 0, rx, 0, Math.PI * 2);
+      surface.fillStyle = fade;
+      surface.fill();
+      surface.restore();
+    }
+  }
+
+  surface.lineCap = 'round';
+  // Agulles de pi i branquetes.
+  for (let y = Math.floor(top / 90); y * 90 < top + height; y++) {
+    for (let x = Math.floor(left / 90); x * 90 < left + width; x++) {
+      const seed = hash2(x * 3 + 21, y * 3 + 9);
+      const px = x * 90 + 14 + seed % 56;
+      const py = y * 90 + 16 + (seed >>> 8) % 52;
+      const angle = (seed >>> 4) % 628 / 100;
+      surface.beginPath();
+      surface.moveTo(px - Math.cos(angle) * 13, py - Math.sin(angle) * 13);
+      surface.lineTo(px + Math.cos(angle) * 13, py + Math.sin(angle) * 13);
+      surface.strokeStyle = (seed >>> 12) % 2 ? 'rgba(90,74,44,.5)' : 'rgba(46,29,14,.45)';
+      surface.lineWidth = 2;
+      surface.stroke();
+      surface.beginPath();
+      surface.moveTo(px - Math.cos(angle + .5) * 9, py - Math.sin(angle + .5) * 9);
+      surface.quadraticCurveTo(px, py, px + Math.cos(angle + .5) * 9, py + Math.sin(angle + .5) * 9);
+      surface.strokeStyle = 'rgba(120,98,58,.4)';
+      surface.stroke();
+    }
+  }
+
+  // Falgueres decoratives.
+  for (let y = Math.floor(top / 180); y * 180 < top + height; y++) {
+    for (let x = Math.floor(left / 180); x * 180 < left + width; x++) {
+      const seed = hash2(x * 7 + 43, y * 7 + 29);
+      if (seed % 4 !== 0) continue;
+      const px = x * 180 + 40 + seed % 90;
+      const py = y * 180 + 50 + (seed >>> 8) % 80;
+      for (let frond = 0; frond < 6; frond++) {
+        const angle = frond * Math.PI / 3 + (seed % 100) / 100;
+        const length = 20 + ((seed >>> (frond * 2)) % 9);
+        const bend = angle + .55;
+        surface.beginPath();
+        surface.moveTo(px, py);
+        surface.quadraticCurveTo(px + Math.cos(angle) * length * .45, py + Math.sin(angle) * length * .45 - 3,
+          px + Math.cos(bend) * length, py + Math.sin(bend) * length + 5);
+        surface.strokeStyle = frond % 2 ? 'rgba(77,125,69,.6)' : 'rgba(99,148,90,.6)';
+        surface.lineWidth = 2.2;
+        surface.stroke();
+      }
+      ellipse(px, py, 3, 2.2, '#4d7d45', 0, surface);
+    }
+  }
+
+  // Terra descoberta i pedres petites.
+  for (let y = Math.floor(top / 160); y * 160 < top + height; y++) {
+    for (let x = Math.floor(left / 160); x * 160 < left + width; x++) {
+      const seed = hash2(x * 11 + 7, y * 11 + 13);
+      const px = x * 160 + 30 + seed % 100;
+      const py = y * 160 + 36 + (seed >>> 8) % 92;
+      if (seed % 3 === 0) {
+        ellipse(px, py, 17 + seed % 10, 10 + seed % 6, 'rgba(90,74,44,.35)', seed % 3, surface);
+      } else if (seed % 3 === 1) {
+        ellipse(px, py, 6, 4.5, '#6a7387', seed % 3, surface);
+        ellipse(px + 9, py + 4, 4, 3, '#596274', seed % 2, surface);
+        ellipse(px - 1, py - 1.5, 1.8, 1.2, 'rgba(255,244,214,.4)', -.4, surface);
+      }
+    }
+  }
+
+  for (const obstacle of state?.obstacles ?? []) drawFurniture(surface, obstacle);
+}
+
 function mapBorder(map, width, height, surface = ctx) {
+  if (map === 'forest') {
+    // Vora d'arbres: copes fosques al voltant del clar del bosc.
+    surface.save();
+    surface.strokeStyle = '#2f4429';
+    surface.lineWidth = 30;
+    surface.strokeRect(0, 0, width, height);
+    const canopy = (x, y, radius, seed) => {
+      ellipse(x, y, radius, radius * .85, seed % 2 ? '#3d5c34' : '#2c4527', seed % 3, surface);
+      ellipse(x - radius * .3, y - radius * .35, radius * .45, radius * .28, 'rgba(122,158,102,.55)', -.5, surface);
+    };
+    for (let x = 16; x <= width; x += 36) {
+      canopy(x, 8, 12 + hash2(x, 1) % 6, hash2(x, 2));
+      canopy(x, height - 8, 12 + hash2(x, 3) % 6, hash2(x, 4));
+    }
+    for (let y = 36; y < height; y += 36) {
+      canopy(8, y, 12 + hash2(y, 5) % 6, hash2(y, 6));
+      canopy(width - 8, y, 12 + hash2(y, 7) % 6, hash2(y, 8));
+    }
+    canopy(10, 10, 19, hash2(1, 1));
+    canopy(width - 10, 10, 19, hash2(2, 2));
+    canopy(10, height - 10, 19, hash2(3, 3));
+    canopy(width - 10, height - 10, 19, hash2(4, 4));
+    surface.strokeStyle = 'rgba(214,232,190,.4)';
+    surface.lineWidth = 3;
+    surface.strokeRect(19, 19, width - 38, height - 38);
+    surface.restore();
+    return;
+  }
   if (map === 'house') {
     // Rodapeu de fusta i paret clara.
     surface.save();

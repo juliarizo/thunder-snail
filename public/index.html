@@ -100,7 +100,7 @@
       <div class="shell-color">
         <div><label for="map-select">Mapa</label>
           <select id="map-select">
-            <option value="meadow">Prat de llana</option><option value="house">La casa</option><option value="moon">La lluna</option>
+            <option value="meadow">Prat de llana</option><option value="house">La casa</option><option value="forest">El bosc</option><option value="moon">La lluna</option>
           </select>
         </div>
         <p id="map-desc" class="hint map-desc"></p>
@@ -121,6 +121,33 @@
     </section>
   </main>
 
+  <section id="practice-menu" class="panel practice-menu" aria-label="Opcions de pràctica" hidden>
+    <h2>Mode de pràctica</h2>
+    <p>La partida està en pausa. Canvia el mapa o l'aspecte del cargol; en canviar el mapa, la ronda comença de nou.</p>
+    <div class="shell-color"><label for="practice-color">Color de la closca</label><input id="practice-color" type="color" value="#d8ff67"></div>
+    <div class="shell-color shell-shape">
+      <div><label for="practice-shape">Forma de la closca</label>
+        <select id="practice-shape">
+          <option value="normal">Normal</option><option value="star">Estrella</option>
+          <option value="seashell">Petxina</option><option value="tv">Televisió</option>
+          <option value="sponge">Esponja marina</option><option value="frog">Granota</option>
+          <option value="mushroom">Bolet</option>
+        </select>
+      </div>
+      <canvas id="practice-preview" class="practice-preview" width="168" height="104" aria-hidden="true"></canvas>
+    </div>
+    <div class="shell-color">
+      <div><label for="practice-map">Mapa</label>
+        <select id="practice-map">
+          <option value="meadow">Prat de llana</option><option value="house">La casa</option><option value="forest">El bosc</option><option value="moon">La lluna</option>
+        </select>
+      </div>
+      <p id="practice-map-desc" class="hint map-desc"></p>
+    </div>
+    <button id="practice-resume" class="primary">Continuar</button>
+    <button id="practice-leave" class="text-button">Sortir al menú</button>
+  </section>
+
   <section id="hud" aria-label="Estat de la partida" hidden>
     <div class="hud-card"><span id="round"></span><strong id="timer"></strong></div>
     <div class="hud-card"><span>Defensa / necessària</span><strong id="defense"></strong></div>
@@ -135,6 +162,6 @@
     <button data-key="arrowright" aria-label="Dreta">→</button>
   </div>
   <p id="notice" role="status" hidden></p>
-  <footer><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <span class="or">o</span> <kbd>↑</kbd> <kbd>←</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>F</kbd> Llançar un llampec</span><span>10 monedes per guanyar</span></footer>
+  <footer><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <span class="or">o</span> <kbd>↑</kbd> <kbd>←</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>F</kbd> Llançar un llampec</span><span><kbd>Esc</kbd> Opcions de pràctica</span><span>10 monedes per guanyar</span></footer>
 </body>
 </html>

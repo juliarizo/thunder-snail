@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { advance, alphabet, beginRound, colors, fireLightning, setMap, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
+import { advance, alphabet, beginRound, colors, fireLightning, setMap, setPaused, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
 import { performance } from 'node:perf_hooks';
 
 const rooms = new Map();
@@ -132,7 +132,11 @@ const server = createServer(async (request, response) => {
         broadcast(room);
         break;
       case '/api/map':
-        if (!setMap(room, player, data.map)) return reply(response, 400, { error: 'Només l’amfitrió pot triar el mapa, i només a la sala d’espera.' });
+        if (!setMap(room, player, data.map, performance.now())) return reply(response, 400, { error: 'Només l’amfitrió pot triar el mapa, i només a la sala d’espera.' });
+        broadcast(room);
+        break;
+      case '/api/pause':
+        if (!setPaused(room, player, Boolean(data.paused), performance.now())) return reply(response, 400, { error: 'Només pots pausar el mode de pràctica.' });
         broadcast(room);
         break;
       case '/api/color':

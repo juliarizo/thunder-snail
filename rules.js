@@ -41,6 +41,23 @@ export const maps = {
       { type: 'wardrobe', x: 1390, y: 800, w: 290, h: 120 },
     ],
   },
+  forest: {
+    label: 'El bosc',
+    pickup: 'mushroom',
+    obstacles: [
+      { type: 'log', x: 180, y: 190, w: 360, h: 56 },
+      { type: 'log', x: 1150, y: 170, w: 380, h: 56 },
+      { type: 'log', x: 650, y: 430, w: 420, h: 56 },
+      { type: 'log', x: 520, y: 520, w: 56, h: 240 },
+      { type: 'log', x: 1160, y: 280, w: 56, h: 300 },
+      { type: 'log', x: 1460, y: 480, w: 56, h: 340 },
+      { type: 'log', x: 300, y: 820, w: 340, h: 56 },
+      { type: 'log', x: 1080, y: 880, w: 360, h: 56 },
+      { type: 'stump', x: 180, y: 560, r: 30 },
+      { type: 'stump', x: 1330, y: 330, r: 34 },
+      { type: 'stump', x: 820, y: 760, r: 38 },
+    ],
+  },
   moon: { label: 'La lluna', pickup: 'star', obstacles: [] },
 };
 const snailRadius = 20;
@@ -84,7 +101,7 @@ export function turnPlayer(player, x, y) {
 }
 
 export function setShellColor(room, player, color) {
-  if (room.phase !== 'lobby' || typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color)) return false;
+  if ((room.phase !== 'lobby' && !room.practice) || typeof color !== 'string' || !/^#[\da-f]{6}$/i.test(color)) return false;
   player.color = color.toLowerCase();
   return true;
 }
@@ -92,14 +109,37 @@ export function setShellColor(room, player, color) {
 const shellShapes = new Set(['normal', 'star', 'seashell', 'tv', 'sponge', 'frog', 'mushroom']);
 
 export function setShellShape(room, player, shape) {
-  if (room.phase !== 'lobby' || !shellShapes.has(shape)) return false;
+  if ((room.phase !== 'lobby' && !room.practice) || !shellShapes.has(shape)) return false;
   player.shape = shape;
   return true;
 }
 
-export function setMap(room, player, map) {
-  if (room.phase !== 'lobby' || room.players[0] !== player || !maps[map]) return false;
-  room.map = map;
+export function setMap(room, player, map, now = performance.now()) {
+  if (!maps[map] || room.players[0] !== player) return false;
+  if (room.phase === 'lobby') {
+    room.map = map;
+    return true;
+  }
+  // Al mode de pràctica, canviar el mapa reinicia la ronda en curs.
+  if (room.practice) {
+    room.map = map;
+    restartRound(room, now);
+    return true;
+  }
+  return false;
+}
+
+export function setPaused(room, player, paused, now = performance.now()) {
+  if (!room.practice || room.players[0] !== player || (room.phase !== 'play' && room.phase !== 'salt')) return false;
+  if (Boolean(paused) === Boolean(room.paused)) return true;
+  if (paused) {
+    room.paused = true;
+    room.pausedAt = now;
+  } else {
+    if (room.pausedAt) room.end += Math.max(0, now - room.pausedAt);
+    room.paused = false;
+    room.pausedAt = undefined;
+  }
   return true;
 }
 
@@ -123,6 +163,10 @@ export function beginRound(room, now) {
   room.round++;
   room.damage = BigInt(5 + room.round);
   room.value = 1n;
+  restartRound(room, now);
+}
+
+export function restartRound(room, now) {
   const flowerCount = Math.max(Number(room.damage) * room.players.length, 62 - 2 * room.round);
   const map = maps[room.map] ? room.map : 'meadow';
   room.flowers = Array.from({ length: flowerCount }, (_, id) => ({ id, ...pointFor(map, 35, 34) }));
@@ -130,6 +174,7 @@ export function beginRound(room, now) {
   room.end = now + 20_000;
   room.elimination = false;
   room.lightning = [];
+  if (room.paused) room.pausedAt = now;
   for (const player of room.players) {
     Object.assign(player, pointFor(map, 80, 26), { flowers: 0, vx: 1, vy: 0, angle: 0, nextShot: 0, survived: null });
   }
@@ -140,7 +185,7 @@ export function snapshot(room, now, connected) {
   return {
     code: room.code, host: room.players[0]?.id, phase: room.phase, round: room.round, practice: Boolean(room.practice),
     map, pickup: maps[map].pickup, obstacles: maps[map].obstacles,
-    time: now, remaining: Math.max(0, room.end - now), width, height, speed, edge,
+    time: now, remaining: Math.max(0, room.end - (room.paused ? room.pausedAt ?? now : now)), width, height, speed, edge,
     damage: room.damage.toString(), value: room.value.toString(), flowers: room.flowers,
     lightning: room.lightning ?? [],
     players: room.players.map(player => {
@@ -188,6 +233,7 @@ function moveLightning(room, seconds, starts) {
 }
 
 export function advance(room, now, seconds, connected) {
+  if (room.paused) return;
   if (room.phase === 'play') {
     if (now >= room.end) {
       for (const player of room.players) {

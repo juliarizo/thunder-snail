@@ -1,4 +1,4 @@
-import { advance, alphabet, beginRound, colors, fireLightning, randomIndex, setMap, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
+import { advance, alphabet, beginRound, colors, fireLightning, randomIndex, setMap, setPaused, setShellColor, setShellShape, snapshot, turnPlayer } from './rules.js';
 
 const expiry = 60 * 60 * 1000;
 const codePattern = /^[A-HJ-NP-Z2-9]{6}$/;
@@ -85,8 +85,10 @@ function applyAction(action, room, data, name, now) {
       if (!setShellShape(room, player, data.shape)) return { response: error('Tria una forma vàlida mentre siguis a la sala.', 400) };
       break;
     case 'map':
-      if (!setMap(room, player, data.map)) return { response: error('Només l’amfitrió pot triar el mapa, i només a la sala d’espera.', 400) };
+      if (!setMap(room, player, data.map, now)) return { response: error('Només l’amfitrió pot triar el mapa, i només a la sala d’espera.', 400) };
       break;
+    case 'pause':
+      return { changed: setPaused(room, player, Boolean(data.paused), now) || changed, response: json({}) };
     case 'color':
       if (!setShellColor(room, player, data.color)) return { response: error('Tria un color vàlid mentre siguis a la sala.', 400) };
       break;
