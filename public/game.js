@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 const canvas = $('field');
 const ctx = canvas.getContext('2d');
 const terrain = document.createElement('canvas');
+const backdrop = document.createElement('canvas');
 const up = { x: 0, y: -1 };
 const left = { x: -1, y: 0 };
 const down = { x: 0, y: 1 };
@@ -405,16 +406,134 @@ function ellipse(x, y, rx, ry, color, rotation = 0, surface = ctx) {
   surface.fill();
 }
 
-function flower(x, y, id) {
-  const color = ['#ffba94', '#ec91b5', '#b1a0ff', '#f9dc88'][id % 4];
-  ellipse(x, y + 5, 12, 7, '#09190ea0');
-  ellipse(x - 5, y + 4, 7, 3, '#568a5a', .6);
-  ellipse(x + 5, y + 4, 7, 3, '#74a46a', -.6);
-  for (let petal = 0; petal < 5; petal++) {
-    const angle = petal * Math.PI * 2 / 5 + id;
-    ellipse(x + Math.cos(angle) * 6, y + Math.sin(angle) * 6, 4.9, 4.2, color, angle);
+function hash2(x, y) {
+  let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+// Flors prerenderitzades com a sprites (4 variants). Es dibuixen amb
+// drawImage amb rotació i escala lleugerament variables segons l'id,
+// perquè cada flor del mapa sembli única sense cost per frame.
+const flowerSize = 48;
+const flowerVariants = [
+  { petals: 6, length: 17, width: 8.5, deep: '#e8590c', mid: '#ff922b', light: '#ffd8a8', center: ['#fff4e6', '#f08c00', '#343a40'], pollen: '#ffe8cc' },
+  { petals: 8, length: 17, width: 6, deep: '#c2255c', mid: '#f06595', light: '#ffd6e7', center: ['#ffe08a', '#fab005', '#e8590c'], pollen: '#a61e00' },
+  { petals: 7, length: 16, width: 7.5, deep: '#6741d9', mid: '#9775fa', light: '#ddd0ff', center: ['#e5dbff', '#7048e8', '#4c2a8f'], pollen: '#fff3bf' },
+  { petals: 5, length: 16, width: 9.5, deep: '#e6a817', mid: '#fab005', light: '#fff3bf', center: ['#fff9db', '#fd7e14', '#b25b00'], pollen: '#7a3c00' },
+];
+const flowerSprites = [];
+
+function paintPetal(paint, angle, length, width, variant) {
+  paint.save();
+  paint.rotate(angle);
+  const gradient = paint.createLinearGradient(2, 0, length, 0);
+  gradient.addColorStop(0, variant.deep);
+  gradient.addColorStop(.55, variant.mid);
+  gradient.addColorStop(1, variant.light);
+  paint.beginPath();
+  paint.moveTo(2, 0);
+  paint.bezierCurveTo(length * .35, -width, length * .8, -width * .72, length, 0);
+  paint.bezierCurveTo(length * .8, width * .72, length * .35, width, 2, 0);
+  paint.fillStyle = gradient;
+  paint.fill();
+  paint.strokeStyle = variant.deep + '59';
+  paint.lineWidth = 1;
+  paint.stroke();
+  paint.beginPath();
+  paint.moveTo(4, 0);
+  paint.quadraticCurveTo(length * .5, -width * .12, length * .82, 0);
+  paint.strokeStyle = '#ffffff73';
+  paint.lineWidth = 1.3;
+  paint.stroke();
+  paint.restore();
+}
+
+function paintLeaf(paint, angle, length, width) {
+  paint.save();
+  paint.rotate(angle);
+  const gradient = paint.createLinearGradient(1, 0, length, 0);
+  gradient.addColorStop(0, '#2f6b34');
+  gradient.addColorStop(1, '#69a861');
+  paint.beginPath();
+  paint.moveTo(1, 0);
+  paint.bezierCurveTo(length * .4, -width, length * .85, -width * .5, length, 0);
+  paint.bezierCurveTo(length * .85, width * .5, length * .4, width, 1, 0);
+  paint.fillStyle = gradient;
+  paint.fill();
+  paint.beginPath();
+  paint.moveTo(2, 0);
+  paint.lineTo(length * .88, 0);
+  paint.strokeStyle = '#20491f73';
+  paint.lineWidth = 1;
+  paint.stroke();
+  paint.restore();
+}
+
+function flowerSprite(index) {
+  if (flowerSprites[index]) return flowerSprites[index];
+  const variant = flowerVariants[index];
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = flowerSize * 3;
+  const paint = sprite.getContext('2d');
+  paint.scale(3, 3);
+  paint.translate(flowerSize / 2, flowerSize / 2);
+
+  // Halo suau perquè la flor destaqui sobre l'herba a distància.
+  const halo = paint.createRadialGradient(0, 0, 2, 0, 0, 22);
+  halo.addColorStop(0, variant.mid + '40');
+  halo.addColorStop(1, variant.mid + '00');
+  paint.beginPath();
+  paint.arc(0, 0, 22, 0, Math.PI * 2);
+  paint.fillStyle = halo;
+  paint.fill();
+
+  ellipse(2, 5, 15, 9, '#07130a80', .3, paint);
+  for (let leaf = 0; leaf < 3; leaf++) {
+    paintLeaf(paint, leaf * Math.PI * 2 / 3 + index * .7 + .5, 19, 5.5);
   }
-  ellipse(x, y, 3.4, 3.4, '#fff3be');
+  for (let petal = 0; petal < variant.petals; petal++) {
+    paintPetal(paint, petal * Math.PI * 2 / variant.petals + index, variant.length, variant.width, variant);
+  }
+  for (let petal = 0; petal < variant.petals; petal++) {
+    paintPetal(paint, (petal + .5) * Math.PI * 2 / variant.petals + index, variant.length * .6, variant.width * .72, variant);
+  }
+
+  const center = paint.createRadialGradient(-2, -2, 1, 0, 0, 7);
+  center.addColorStop(0, variant.center[0]);
+  center.addColorStop(.65, variant.center[1]);
+  center.addColorStop(1, variant.center[2]);
+  paint.beginPath();
+  paint.arc(0, 0, 6.6, 0, Math.PI * 2);
+  paint.fillStyle = center;
+  paint.fill();
+  paint.fillStyle = variant.pollen;
+  for (let dot = 0; dot < 9; dot++) {
+    const angle = dot * Math.PI * 2 / 9 + index;
+    paint.beginPath();
+    paint.arc(Math.cos(angle) * 4.1, Math.sin(angle) * 4.1, 1.05, 0, Math.PI * 2);
+    paint.fill();
+  }
+  ellipse(-2, -2.4, 2.2, 1.3, '#ffffffa6', -.6, paint);
+
+  // Una goteta de rosada sobre un pètal.
+  const dewAngle = index * 1.3 + .8;
+  ellipse(Math.cos(dewAngle) * variant.length * .72, Math.sin(dewAngle) * variant.length * .72, 1.7, 1.2, '#e7f5ffd9', dewAngle, paint);
+
+  flowerSprites[index] = sprite;
+  return sprite;
+}
+
+function flower(x, y, id) {
+  const seed = Math.imul(id + 1, 2654435761) >>> 0;
+  const index = ((id % 4) + 4) % 4;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate((seed % 360) * Math.PI / 180);
+  const scale = .92 + (seed % 17) / 100;
+  ctx.scale(scale, scale);
+  ctx.drawImage(flowerSprite(index), -flowerSize / 2, -flowerSize / 2, flowerSize, flowerSize);
+  ctx.restore();
 }
 
 const snailSprites = new Map();
@@ -600,20 +719,132 @@ function snail(x, y, angle, color, protectedShell, shape = 'normal') {
 }
 
 function ground(left, top, width, height, surface = ctx) {
-  surface.fillStyle = '#15251a';
+  // Base en degradat diagonal: el prat no és un color pla.
+  const base = surface.createLinearGradient(left, top, left + width, top + height);
+  base.addColorStop(0, '#223c25');
+  base.addColorStop(.5, '#1c3320');
+  base.addColorStop(1, '#263f27');
+  surface.fillStyle = base;
   surface.fillRect(left, top, width, height);
-  for (let y = Math.floor(top / 64); y * 64 < top + height; y++) {
-    for (let x = Math.floor(left / 64); x * 64 < left + width; x++) {
-      const seed = ((x * 73856093) ^ (y * 19349663)) >>> 0;
-      const px = x * 64 + seed % 50;
-      const py = y * 64 + (seed >>> 8) % 50;
-      ellipse(px, py, 27, 17, seed % 2 ? '#1c3020' : '#182b1e', seed % 6, surface);
-      for (let leaf = -1; leaf <= 1; leaf++) {
-        ellipse(px + leaf * 5, py - Math.abs(leaf), 2.6, 5, '#29442d', leaf * .55, surface);
-      }
-      if (seed % 7 === 0) ellipse(px + 12, py - 11, 3, 2, '#627554', 0, surface);
+
+  // Grans taques de vegetació amb vores difuses per donar-hi profunditat.
+  const tile = 128;
+  const patches = ['30,56,34', '38,63,39', '26,47,31', '42,68,41'];
+  for (let y = Math.floor(top / tile); y * tile < top + height; y++) {
+    for (let x = Math.floor(left / tile); x * tile < left + width; x++) {
+      const seed = hash2(x, y);
+      const px = x * tile + 24 + seed % 80;
+      const py = y * tile + 24 + (seed >>> 8) % 80;
+      const rx = 58 + (seed >>> 3) % 38;
+      const ry = 32 + (seed >>> 6) % 24;
+      const fade = surface.createRadialGradient(0, 0, 0, 0, 0, rx);
+      fade.addColorStop(0, `rgba(${patches[seed % 4]},.5)`);
+      fade.addColorStop(1, `rgba(${patches[seed % 4]},0)`);
+      surface.save();
+      surface.translate(px, py);
+      surface.rotate(((seed >>> 9) % 628) / 100);
+      surface.scale(1, ry / rx);
+      surface.beginPath();
+      surface.arc(0, 0, rx, 0, Math.PI * 2);
+      surface.fillStyle = fade;
+      surface.fill();
+      surface.restore();
     }
   }
+
+  // Detall fi: flocs d'herba i, de tant en tant, trèvol, pedretes,
+  // terra, rosada o una fulla caiguda. Tot determinista per cel·la.
+  surface.lineCap = 'round';
+  const bladeColors = ['#335433cc', '#3d6339cc', '#2a472ecc', '#4a7340cc'];
+  for (let y = Math.floor(top / 64); y * 64 < top + height; y++) {
+    for (let x = Math.floor(left / 64); x * 64 < left + width; x++) {
+      const seed = hash2(x * 7 + 13, y * 7 + 29);
+      const px = x * 64 + 8 + seed % 48;
+      const py = y * 64 + 12 + (seed >>> 8) % 42;
+
+      if (seed % 4 !== 0) {
+        const blades = 3 + (seed % 2);
+        for (let blade = 0; blade < blades; blade++) {
+          const offset = (blade - (blades - 1) / 2) * 3.5;
+          const lean = ((seed >>> (3 + blade * 3)) % 7) - 3;
+          surface.beginPath();
+          surface.moveTo(px + offset, py);
+          surface.quadraticCurveTo(px + offset + lean, py - 9,
+            px + offset + lean * 2.6, py - 14 - ((seed >>> blade) % 7));
+          surface.strokeStyle = blade === 1 ? '#5d8a4ecc' : bladeColors[(seed >>> (6 + blade)) % 4];
+          surface.lineWidth = 2.2;
+          surface.stroke();
+        }
+      }
+
+      const kind = seed % 10;
+      if (kind === 0) {
+        // Trèvol
+        for (let leaf = 0; leaf < 3; leaf++) {
+          const angle = leaf * Math.PI * 2 / 3 + seed % 3;
+          ellipse(px + 14 + Math.cos(angle) * 4, py - 9 + Math.sin(angle) * 3, 4, 3.2,
+            leaf % 2 ? '#3f6b3a' : '#4d7d45', angle, surface);
+        }
+      } else if (kind === 1) {
+        // Pedretes
+        ellipse(px + 13, py - 9, 5, 3.5, '#788173', .4, surface);
+        ellipse(px + 19, py - 6, 3, 2.2, '#8f988a', -.3, surface);
+        ellipse(px + 12, py - 10.5, 1.8, 1, '#d7ddd0a6', -.5, surface);
+      } else if (kind === 2) {
+        // Terra descoberta
+        ellipse(px + 14, py - 10, 15, 9, '#3d352266', seed % 3, surface);
+        ellipse(px + 9, py - 12, 2, 1.4, '#57492e', 0, surface);
+        ellipse(px + 18, py - 8, 2.4, 1.6, '#57492e', 0, surface);
+      } else if (kind === 3) {
+        // Rosada
+        ellipse(px + 12, py - 12, 1.8, 1.2, '#dff3ff99', -.4, surface);
+        ellipse(px + 17, py - 7, 1.3, .9, '#dff3ff80', .5, surface);
+      } else if (kind === 4) {
+        // Fulla caiguda
+        const angle = (seed % 628) / 100;
+        ellipse(px + 13, py - 10, 7, 3.2, '#7d9b57a6', angle, surface);
+        surface.beginPath();
+        surface.moveTo(px + 13 - Math.cos(angle) * 6, py - 10 - Math.sin(angle) * 6);
+        surface.lineTo(px + 13 + Math.cos(angle) * 6, py - 10 + Math.sin(angle) * 6);
+        surface.strokeStyle = '#4d6636a6';
+        surface.lineWidth = 1;
+        surface.stroke();
+      }
+    }
+  }
+}
+
+function hedge(width, height, surface = ctx) {
+  // Tanca de bardissa que marca el límit jugable del mapa.
+  surface.save();
+  surface.strokeStyle = '#2b4c2e';
+  surface.lineWidth = 28;
+  surface.strokeRect(0, 0, width, height);
+  surface.strokeStyle = '#375f37';
+  surface.lineWidth = 18;
+  surface.strokeRect(0, 0, width, height);
+
+  const blob = (x, y, radius, seed) => {
+    ellipse(x, y, radius, radius * .82, seed % 2 ? '#2f552f' : '#274a29', seed % 3, surface);
+    ellipse(x - radius * .3, y - radius * .35, radius * .42, radius * .28, '#4a7a45cc', -.5, surface);
+  };
+  for (let x = 14; x <= width; x += 30) {
+    blob(x, 7, 11 + hash2(x, 1) % 6, hash2(x, 2));
+    blob(x, height - 7, 11 + hash2(x, 3) % 6, hash2(x, 4));
+  }
+  for (let y = 30; y < height; y += 30) {
+    blob(7, y, 11 + hash2(y, 5) % 6, hash2(y, 6));
+    blob(width - 7, y, 11 + hash2(y, 7) % 6, hash2(y, 8));
+  }
+  blob(10, 10, 20, hash2(1, 1));
+  blob(width - 10, 10, 20, hash2(2, 2));
+  blob(10, height - 10, 20, hash2(3, 3));
+  blob(width - 10, height - 10, 20, hash2(4, 4));
+
+  surface.strokeStyle = '#77945a66';
+  surface.lineWidth = 3;
+  surface.strokeRect(16, 16, width - 32, height - 32);
+  surface.restore();
 }
 
 function clamp(value, minimum, maximum) {
@@ -686,7 +917,17 @@ function draw(time) {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   const playing = state?.phase === 'play' || state?.phase === 'salt';
   if (!playing) {
-    ground(0, 0, viewWidth, viewHeight);
+    // El fons del menú es prerenderitza un sol cop per mida de finestra.
+    const backdropWidth = Math.ceil(viewWidth * ratio);
+    const backdropHeight = Math.ceil(viewHeight * ratio);
+    if (backdrop.width !== backdropWidth || backdrop.height !== backdropHeight) {
+      backdrop.width = backdropWidth;
+      backdrop.height = backdropHeight;
+      const paint = backdrop.getContext('2d');
+      paint.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ground(0, 0, viewWidth, viewHeight, paint);
+    }
+    ctx.drawImage(backdrop, 0, 0, viewWidth, viewHeight);
     for (let i = 0; i < 22; i++) flower((i * 137 + 53) % viewWidth, (i * 89 + 81) % viewHeight, i);
     const size = Math.min(viewWidth, viewHeight);
     for (const [x, y, angle, color] of [[.17, .35, .5, '#d8ff67'], [.84, .64, -2.6, '#ffc478']]) {
@@ -710,15 +951,15 @@ function draw(time) {
   ctx.beginPath();
   ctx.rect(0, 0, state.width, state.height);
   ctx.clip();
-  if (terrain.width !== state.width || terrain.height !== state.height) {
-    terrain.width = state.width;
-    terrain.height = state.height;
-    ground(0, 0, terrain.width, terrain.height, terrain.getContext('2d'));
+  if (terrain.width !== Math.ceil(state.width * ratio) || terrain.height !== Math.ceil(state.height * ratio)) {
+    terrain.width = Math.ceil(state.width * ratio);
+    terrain.height = Math.ceil(state.height * ratio);
+    const paint = terrain.getContext('2d');
+    paint.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ground(0, 0, state.width, state.height, paint);
   }
-  ctx.drawImage(terrain, 0, 0);
-  ctx.strokeStyle = '#5d7c4e';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(0, 0, state.width, state.height);
+  ctx.drawImage(terrain, 0, 0, state.width, state.height);
+  hedge(state.width, state.height);
   for (const item of state.flowers) flower(item.x, item.y, item.id);
   for (const bolt of state.lightning ?? []) {
     ctx.save();
